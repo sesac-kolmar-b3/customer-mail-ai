@@ -4,8 +4,9 @@ body:
   - type: dropdown
     id: owner
     attributes:
-      label: 담당자
-      options: [이가영, 이주은, 임익화]
+      label: 담당자 계정
+      description: 이슈 생성 후 Assignees에도 같은 계정을 지정하세요.
+      options: ["@gayeong12 (이가영)", "@2047moon-dotcom (이주은)", "@zxcv718 (임익화)"]
     validations:
       required: true
   - type: dropdown
