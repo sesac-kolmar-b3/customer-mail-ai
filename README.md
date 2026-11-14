@@ -35,6 +35,7 @@
 - Projects: `할 일 → 진행 중 → 검토 중 → 완료`, 선택/운영 확장은 `보류`로 시작합니다.
 - 작업 티켓의 결과 파일·실행 기록·PR 링크를 추가하고 검토자의 확인 뒤 완료합니다.
 - 운영 확장에는 과제 마감일을 넣지 않습니다. System 1 날짜는 조건부 실험 목표입니다.
+- [Issues](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues) · [마일스톤](https://github.com/sesac-kolmar-b3/customer-mail-ai/milestones)
 - [백로그 기준표](docs/planning/backlog.md) · [협업 규칙](CONTRIBUTING.md)
 
 ## 폴더

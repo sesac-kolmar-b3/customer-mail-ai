@@ -21,7 +21,9 @@
     "labels": [
       "범위:기획검증제출",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 1,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/1"
   },
   {
     "key": "M02",
@@ -45,7 +47,9 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 2,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/2"
   },
   {
     "key": "M03",
@@ -69,7 +73,9 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 3,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/3"
   },
   {
     "key": "M04",
@@ -95,14 +101,16 @@
     "labels": [
       "범위:기획검증제출",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 4,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/4"
   },
   {
     "key": "M05",
     "title": "테스트 메일 수신·중복·원 발신자 처리",
     "owner": "이주은",
     "scope": "실제 구현",
-    "start": "2026-11-16",
+    "start": "2026-11-17",
     "due": "2026-11-18",
     "phase": "중간발표",
     "why": "실제 분석 입력을 안정적으로 가져오고 전달자와 원 고객을 혼동하지 않는다.",
@@ -122,7 +130,9 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 5,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/5"
   },
   {
     "key": "M06",
@@ -148,7 +158,9 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 6,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/6"
   },
   {
     "key": "M07",
@@ -176,7 +188,9 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 7,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/7"
   },
   {
     "key": "M08",
@@ -203,7 +217,9 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 8,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/8"
   },
   {
     "key": "M09",
@@ -230,7 +246,9 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 9,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/9"
   },
   {
     "key": "M10",
@@ -259,7 +277,9 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 10,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/10"
   },
   {
     "key": "M11",
@@ -288,14 +308,16 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 11,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/11"
   },
   {
     "key": "M12",
     "title": "메일 목록·상세·원문 근거 HTML 목업",
     "owner": "임익화",
     "scope": "HTML 목업",
-    "start": "2026-11-18",
+    "start": "2026-11-19",
     "due": "2026-11-21",
     "phase": "중간발표",
     "why": "영업 담당자가 분석 결과를 검토하는 화면을 구체화한다.",
@@ -315,7 +337,9 @@
     "labels": [
       "범위:HTML목업",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 12,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/12"
   },
   {
     "key": "M13",
@@ -341,7 +365,9 @@
     "labels": [
       "범위:HTML목업",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 13,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/13"
   },
   {
     "key": "M14",
@@ -368,7 +394,9 @@
     "labels": [
       "범위:HTML목업",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 14,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/14"
   },
   {
     "key": "M15",
@@ -399,7 +427,9 @@
     "labels": [
       "범위:실제구현",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 15,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/15"
   },
   {
     "key": "M16",
@@ -427,14 +457,16 @@
     "labels": [
       "범위:기획검증제출",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 16,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/16"
   },
   {
     "key": "M17",
     "title": "11월 27일 발표 자료·리허설 준비",
     "owner": "임익화",
     "scope": "기획·검증·제출",
-    "start": "2026-11-25",
+    "start": "2026-11-26",
     "due": "2026-11-26",
     "phase": "중간발표",
     "why": "구현한 것과 목업·운영 확장을 구분하여 일관되게 발표한다.",
@@ -454,7 +486,9 @@
     "labels": [
       "범위:기획검증제출",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 17,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/17"
   },
   {
     "key": "M18",
@@ -479,7 +513,9 @@
     "labels": [
       "범위:기획검증제출",
       "구간:중간발표"
-    ]
+    ],
+    "issue_number": 18,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/18"
   },
   {
     "key": "F01",
@@ -507,7 +543,9 @@
     "labels": [
       "범위:HTML목업",
       "구간:최종제출"
-    ]
+    ],
+    "issue_number": 19,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/19"
   },
   {
     "key": "F02",
@@ -535,7 +573,9 @@
     "labels": [
       "범위:기획검증제출",
       "구간:최종제출"
-    ]
+    ],
+    "issue_number": 20,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/20"
   },
   {
     "key": "F03",
@@ -563,7 +603,9 @@
     "labels": [
       "범위:기획검증제출",
       "구간:최종제출"
-    ]
+    ],
+    "issue_number": 21,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/21"
   },
   {
     "key": "F04",
@@ -591,14 +633,16 @@
     "labels": [
       "범위:기획검증제출",
       "구간:최종제출"
-    ]
+    ],
+    "issue_number": 22,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/22"
   },
   {
     "key": "F05",
     "title": "전체 워크플로우와 실행 안내 최종화",
     "owner": "이주은",
     "scope": "기획·검증·제출",
-    "start": "2026-12-05",
+    "start": "2026-12-11",
     "due": "2026-12-12",
     "phase": "최종 제출",
     "why": "다른 사람이 전체 흐름과 시제품 실행 조건을 이해할 수 있게 한다.",
@@ -619,7 +663,9 @@
     "labels": [
       "범위:기획검증제출",
       "구간:최종제출"
-    ]
+    ],
+    "issue_number": 23,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/23"
   },
   {
     "key": "F06",
@@ -647,7 +693,9 @@
     "labels": [
       "범위:기획검증제출",
       "구간:최종제출"
-    ]
+    ],
+    "issue_number": 24,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/24"
   },
   {
     "key": "S01",
@@ -674,7 +722,9 @@
     "labels": [
       "범위:System1선택",
       "구간:선택검증"
-    ]
+    ],
+    "issue_number": 25,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/25"
   },
   {
     "key": "S02",
@@ -700,7 +750,9 @@
     "labels": [
       "범위:System1선택",
       "구간:선택검증"
-    ]
+    ],
+    "issue_number": 26,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/26"
   },
   {
     "key": "O01",
@@ -726,7 +778,9 @@
     "labels": [
       "범위:운영확장",
       "구간:운영확장"
-    ]
+    ],
+    "issue_number": 27,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/27"
   },
   {
     "key": "O02",
@@ -752,7 +806,9 @@
     "labels": [
       "범위:운영확장",
       "구간:운영확장"
-    ]
+    ],
+    "issue_number": 28,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/28"
   },
   {
     "key": "O03",
@@ -779,6 +835,8 @@
     "labels": [
       "범위:운영확장",
       "구간:운영확장"
-    ]
+    ],
+    "issue_number": 29,
+    "issue_url": "https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/29"
   }
 ]
