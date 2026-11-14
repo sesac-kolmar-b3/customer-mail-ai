@@ -15,6 +15,7 @@ AI와 작업한다면 **[AI 작업 시작 프롬프트](docs/ai-start-prompt.md)
 [Projects 보드](https://github.com/orgs/sesac-kolmar-b3/projects/1) · [Issues](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues) · [마일스톤](https://github.com/sesac-kolmar-b3/customer-mail-ai/milestones)
 
 - [9차 기획안 PDF](docs/planning/proposal-v9.pdf) · [편집용 PPTX](docs/planning/proposal-v9.pptx)
+- [현재 역할 분담](docs/planning/role-allocation.md): 2026-11-14 재배분. 9차 기획안의 범위·일정은 유지하고 담당은 이 조정안과 실제 Assignees를 기준으로 합니다.
 - 중간발표: **2026-11-27**
 - 평가·결과 정리: **2026-12-12**
 - 최종 제출 계획: **2026-12-18**
@@ -33,9 +34,11 @@ AI와 작업한다면 **[AI 작업 시작 프롬프트](docs/ai-start-prompt.md)
 
 | 담당자 | GitHub | 책임 |
 |---|---|---|
-| 이가영 | [@gayeong12](https://github.com/gayeong12) | 최종 20건·기준표, 15개 항목 추출·근거 검증, 평가·결과 xlsx |
-| 이주은 | [@2047moon-dotcom](https://github.com/2047moon-dotcom) | 문의 분류·3줄 요약, 수신·첨부·이메일 알림, 알림·실패 검증 |
-| 임익화 | [@zxcv718](https://github.com/zxcv718) | 기업 협의·API 호출 설정, 결과 형식·통합 검증, HTML 목업·권한 설계표, 발표 |
+| 이가영 | [@gayeong12](https://github.com/gayeong12) | 공통 데이터 형식·테스트 기준표, 공통/추출 프롬프트, 검증·xlsx 변환 코드, 평가·결과 보고서 |
+| 이주은 | [@2047moon-dotcom](https://github.com/2047moon-dotcom) | 분류·요약 프롬프트, HTML 목업·역할별 화면·권한 설계표, 발표 자료·실행 문서·제출물 취합 |
+| 임익화 | [@zxcv718](https://github.com/zxcv718) | 서버·n8n·LLM API, 메일 수신·첨부·알림, 전체 흐름 연결·실패 검증, 기업 협의·통합 시연 |
+
+각 담당자는 자기 기능의 구현과 검증까지 맡습니다. 임익화는 서버·n8n·API 연결을 담당하고, 이가영과 이주은은 샘플 JSON으로 독립 개발한 결과를 전달합니다. 세부 인계·검토·프롬프트 작성자는 [역할 분담표](docs/planning/role-allocation.md)를 따릅니다.
 
 팀원 계정을 실제 **Assignees**로 연결했습니다. 이슈와 Projects의 Assignees를 작업 책임자의 기준으로 사용합니다. 기존 사용자 지정 `담당자` 필드는 보조 정보이며 기본 보기에서는 숨깁니다. 이슈가 생성되거나 담당자가 지정됐다는 이유로 완료 처리하지 않습니다.
 
