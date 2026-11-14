@@ -1,0 +1,67 @@
+name: 개선·선택 검증 제안
+description: 개선 목적·포함 범위·완료 기준을 합의하는 제안
+title: "[제안] "
+labels: ["enhancement"]
+projects: ["sesac-kolmar-b3/1"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        System 1은 기본 과업 완료 후 선택 검증이며, 운영 확장은 과제 필수 일정에서 제외합니다.
+        두 범위는 Projects에서 보류로 시작합니다. 제안 등록이 착수 승인을 뜻하지 않습니다.
+        담당자 선택과 별도로 Assignees, 범위·구간 라벨, Milestone, Projects 필드를 설정하세요.
+  - type: dropdown
+    id: owner
+    attributes:
+      label: 담당자 계정
+      options: ["@gayeong12 (이가영)", "@2047moon-dotcom (이주은)", "@zxcv718 (임익화)"]
+    validations:
+      required: true
+  - type: input
+    id: reviewer
+    attributes:
+      label: 검토자 계정
+      description: "@GitHub계정으로 씁니다. PR의 Reviewers 지정과는 별도입니다."
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 범위
+      options: [실제 구현, HTML 목업, 기획·검증·제출, System 1 선택 검증, 운영 확장]
+    validations:
+      required: true
+  - type: input
+    id: due
+    attributes:
+      label: 마감일 또는 조건부 목표
+      description: YYYY-MM-DD (KST). System 1은 조건부 목표, 운영 확장은 미정으로 씁니다.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 해결할 문제와 기대 효과
+    validations:
+      required: true
+  - type: textarea
+    id: scope_detail
+    attributes:
+      label: 제안 내용과 포함·제외 범위
+      description: 필수 과업·목업·운영 확장의 경계와 새로 필요한 승인·데이터를 씁니다.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 기준 또는 검증 기준
+      description: 비교 대상·입력·품질·시간·비용 등 실제 결과로 판단할 기준을 씁니다.
+    validations:
+      required: true
+  - type: textarea
+    id: dependency
+    attributes:
+      label: 착수 조건·선행 작업·결정 기록
+      description: System 1·운영 확장은 착수 조건과 중단 기준을 반드시 포함합니다.
+    validations:
+      required: true

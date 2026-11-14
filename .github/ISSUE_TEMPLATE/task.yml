@@ -1,12 +1,28 @@
 name: 작업 티켓
 description: 담당·범위·완료 기준·마감이 있는 작업
+title: "[작업] "
+labels: ["유형:작업"]
+projects: ["sesac-kolmar-b3/1"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        9차 기획안 기준입니다. 중간발표는 2026-11-27입니다.
+        담당자 선택은 본문 기록입니다. 오른쪽 Assignees도 같은 계정으로 지정하세요.
+        범위·구간 라벨, Milestone, Projects의 범위·날짜·상태는 별도로 설정하세요.
   - type: dropdown
     id: owner
     attributes:
       label: 담당자 계정
       description: 이슈 생성 후 Assignees에도 같은 계정을 지정하세요.
       options: ["@gayeong12 (이가영)", "@2047moon-dotcom (이주은)", "@zxcv718 (임익화)"]
+    validations:
+      required: true
+  - type: input
+    id: reviewer
+    attributes:
+      label: 검토자 계정
+      description: "@GitHub계정으로 씁니다. PR에서는 Reviewers에도 별도로 요청합니다."
     validations:
       required: true
   - type: dropdown
@@ -40,9 +56,11 @@ body:
     attributes:
       label: 완료 기준
       description: 실제로 확인할 수 있는 결과를 체크리스트로 작성합니다.
+      placeholder: "- [ ] 결과 파일과 검증 기록으로 완료 여부를 확인할 수 있다."
     validations:
       required: true
   - type: textarea
     id: dependency
     attributes:
       label: 선행 작업과 결과 기록
+      description: "선행 이슈 번호, 결과 파일, 실행 기록, PR 링크를 남깁니다. 없으면 없음으로 씁니다."

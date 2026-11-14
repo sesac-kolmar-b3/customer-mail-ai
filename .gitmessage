@@ -1,0 +1,15 @@
+# 첫 줄: 무엇을 바꿨는지보다 왜 바꿨는지 한 문장으로 씁니다.
+# 예: 추가 확인값이 요약에 반영되도록 입력 기준을 맞춘다
+#
+# 한 줄을 비운 뒤 배경, 제약과 선택 이유를 필요한 만큼 씁니다.
+# 다시 한 줄을 비운 뒤 필요한 Git trailer만 남깁니다.
+# Constraint: 실제 제약
+# Rejected: 실제 검토한 대안 | 제외한 이유
+# Confidence: low / medium / high 중 하나
+# Scope-risk: narrow / moderate / broad 중 하나
+# Directive: 후속 작업자가 지켜야 할 조건
+# Tested: 실제 수행한 검증과 결과
+# Not-tested: 아직 확인하지 못한 부분
+# Related: 관련 이슈 또는 PR 링크
+#
+# 주석은 커밋에서 제거됩니다. AI 작성 서명은 추가하지 않습니다.

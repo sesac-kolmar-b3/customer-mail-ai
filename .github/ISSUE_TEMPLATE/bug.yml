@@ -1,0 +1,71 @@
+name: 오류 제보
+description: 재현 방법·기대 결과·실제 결과를 남기는 오류 티켓
+title: "[오류] "
+labels: ["bug"]
+projects: ["sesac-kolmar-b3/1"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        합성 데이터로 재현하고 API key·자격증명·실제 고객 원문은 첨부하지 마세요.
+        담당자 선택과 별도로 Assignees, 범위·구간 라벨, Milestone, Projects 필드를 설정하세요.
+  - type: dropdown
+    id: owner
+    attributes:
+      label: 담당자 계정
+      options: ["@gayeong12 (이가영)", "@2047moon-dotcom (이주은)", "@zxcv718 (임익화)"]
+    validations:
+      required: true
+  - type: input
+    id: reviewer
+    attributes:
+      label: 검토자 계정
+      description: "@GitHub계정으로 씁니다. PR의 Reviewers 지정과는 별도입니다."
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 범위
+      options: [실제 구현, HTML 목업, 기획·검증·제출, System 1 선택 검증, 운영 확장]
+    validations:
+      required: true
+  - type: input
+    id: due
+    attributes:
+      label: 마감일
+      description: YYYY-MM-DD (KST). System 1은 조건부 목표, 운영 확장은 미정으로 씁니다.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 재현 환경과 순서
+      description: 브랜치·커밋, 도구 버전, 합성 입력과 재현 순서를 씁니다.
+      placeholder: "1. 사용한 합성 입력\n2. 실행한 동작\n3. 오류가 나타난 위치"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대 결과
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과와 영향
+      description: 민감 정보를 제거한 로그·화면, 영향받는 작업과 우회 방법을 남깁니다.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 수정 완료 기준
+      description: 같은 입력으로 다시 확인할 수 있는 기준을 체크리스트로 씁니다.
+    validations:
+      required: true
+  - type: textarea
+    id: related
+    attributes:
+      label: 관련 이슈와 검증 결과
