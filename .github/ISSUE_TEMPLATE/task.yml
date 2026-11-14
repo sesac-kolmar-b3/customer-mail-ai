@@ -1,0 +1,47 @@
+name: 작업 티켓
+description: 담당·범위·완료 기준·마감이 있는 작업
+body:
+  - type: dropdown
+    id: owner
+    attributes:
+      label: 담당자
+      options: [이가영, 이주은, 임익화]
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 범위
+      options: [실제 구현, HTML 목업, 기획·검증·제출, System 1 선택 검증, 운영 확장]
+    validations:
+      required: true
+  - type: input
+    id: due
+    attributes:
+      label: 마감일
+      description: YYYY-MM-DD (KST). 선택 검증은 조건부 목표, 운영 확장은 미정으로 표시합니다.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 목적
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 작업 내용
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 기준
+      description: 실제로 확인할 수 있는 결과를 체크리스트로 작성합니다.
+    validations:
+      required: true
+  - type: textarea
+    id: dependency
+    attributes:
+      label: 선행 작업과 결과 기록

@@ -1,0 +1,14 @@
+.DS_Store
+node_modules/
+__pycache__/
+.venv/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+secrets*.json
+data/private/
+.omx/
+.omc/
