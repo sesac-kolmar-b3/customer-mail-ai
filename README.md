@@ -2,6 +2,12 @@
 
 새싹 × 콜마홀딩스 기업연계 교육 프로젝트 · B팀 3조. 기업 공식 서비스 저장소가 아닙니다.
 
+## 처음 참여한 팀원
+
+**[팀원 협업 가이드: clone부터 이슈 선택·브랜치·커밋·PR·병합까지](docs/collaboration-guide.md)**
+
+처음 한 번 하는 로그인·커밋 템플릿 설정과 매 작업의 명령어, 리뷰 요청, 이슈 자동 종료 확인을 순서대로 따라 할 수 있습니다.
+
 ## 기준과 일정
 
 [Projects 보드](https://github.com/orgs/sesac-kolmar-b3/projects/1) · [Issues](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues) · [마일스톤](https://github.com/sesac-kolmar-b3/customer-mail-ai/milestones)
@@ -39,6 +45,7 @@
 - 운영 확장에는 과제 마감일을 넣지 않습니다. System 1 날짜는 조건부 실험 목표입니다.
 - [Issues](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues) · [마일스톤](https://github.com/sesac-kolmar-b3/customer-mail-ai/milestones)
 - [백로그 기준표](docs/planning/backlog.md) · [보드 사용 안내](docs/planning/project-board.md) · [협업 규칙](CONTRIBUTING.md)
+- [팀원 협업 가이드](docs/collaboration-guide.md): 처음 clone부터 PR 병합 후 동기화까지
 - [이슈 양식 선택](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/new/choose) · [PR 양식](.github/pull_request_template.md) · [커밋 양식](.gitmessage)
 - 첫 clone 뒤 [커밋 템플릿 설정](CONTRIBUTING.md#커밋)을 한 번 실행합니다. 완료한 이슈는 PR 본문에 `Closes #<번호>`로 연결하면 `main` 병합 시 자동으로 닫힙니다.
 
