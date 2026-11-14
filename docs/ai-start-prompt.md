@@ -51,7 +51,7 @@ gh api user --jq .login
 2. [CONTRIBUTING](../CONTRIBUTING.md): 작업·커밋·검토·완료 규칙.
 3. [팀원 협업 가이드](collaboration-guide.md): clone 이후 명령어, PR·병합과 문제 대응.
 4. [보드 안내](planning/project-board.md): 실제 Assignees, 상태, 날짜와 자동화.
-5. 선택할 이슈의 본문과 선행 이슈. 배경이 필요하면 [백로그](planning/backlog.md)와 [9차 기획안](planning/proposal-v9.pdf)의 관련 부분을 읽는다.
+5. 선택할 이슈의 본문과 선행 이슈. 배경이 필요하면 [백로그](planning/backlog.md), [10차 기획안](planning/proposal-v10.pdf), [개인별 상세 작업 지침](planning/team-guides/index.html)의 관련 부분을 읽는다. HTML은 작성 시점의 스냅샷이므로 실제 진행 상태는 GitHub에서 다시 확인한다.
 
 실제 구현·HTML 목업·기획/검증·System 1 선택 검증·운영 확장을 구분한다. LLM 자체 호스팅·로컬 LLM 대신 승인 외부 LLM API를 사용하는 기준을 유지한다. 별도 앱 서버 개발은 필수 과업이 아니며, 화면상의 승인 상태와 실제 권한 집행·업무 DB 저장을 같은 것으로 보고하지 않는다. System 1과 운영 확장은 필수 과업으로 확대하지 않는다.
 
