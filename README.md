@@ -4,6 +4,8 @@
 
 ## 기준과 일정
 
+[Projects 보드](https://github.com/orgs/sesac-kolmar-b3/projects/1) · [Issues](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues) · [마일스톤](https://github.com/sesac-kolmar-b3/customer-mail-ai/milestones)
+
 - [9차 기획안 PDF](docs/planning/proposal-v9.pdf) · [편집용 PPTX](docs/planning/proposal-v9.pptx)
 - 중간발표: **2026-11-27**
 - 평가·결과 정리: **2026-12-12**
@@ -36,7 +38,7 @@
 - 작업 티켓의 결과 파일·실행 기록·PR 링크를 추가하고 검토자의 확인 뒤 완료합니다.
 - 운영 확장에는 과제 마감일을 넣지 않습니다. System 1 날짜는 조건부 실험 목표입니다.
 - [Issues](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues) · [마일스톤](https://github.com/sesac-kolmar-b3/customer-mail-ai/milestones)
-- [백로그 기준표](docs/planning/backlog.md) · [협업 규칙](CONTRIBUTING.md)
+- [백로그 기준표](docs/planning/backlog.md) · [보드 사용 안내](docs/planning/project-board.md) · [협업 규칙](CONTRIBUTING.md)
 
 ## 폴더
 
