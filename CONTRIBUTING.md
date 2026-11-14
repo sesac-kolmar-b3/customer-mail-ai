@@ -6,6 +6,16 @@
 2. Projects에서 실제 Assignees, 시작일, 마감일과 상태를 확인합니다.
 3. 코드·프롬프트·워크플로우·목업 변경은 작업 브랜치에서 진행하고 이슈 번호를 PR에 연결합니다.
 
+## 이슈 양식과 보드
+
+[새 이슈](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/new/choose)에서 작업, 오류 제보, 개선·선택 검증 제안 중 하나를 고릅니다. 세 양식 모두 담당·검토자·범위·기한·완료 기준을 기록합니다.
+
+- 브라우저 양식으로 만든 이슈는 작성자에게 보드 쓰기 권한이 있으면 팀 Projects에 추가됩니다. CLI/API로 만들 때는 Projects를 별도로 지정합니다.
+- 본문의 담당자 선택은 실제 Assignees를 자동 지정하지 않습니다. 오른쪽 Assignees에도 같은 계정을 지정합니다.
+- 범위·구간 라벨, Milestone과 보드의 범위·시작일·마감일은 직접 설정합니다. 양식의 답변이 이 필드에 자동 복사되지는 않습니다.
+- System 1 선택 검증·운영 확장은 보류로 시작합니다. 운영 확장은 마감일을 미정으로 쓰고 보드 날짜는 비웁니다.
+- 일반 사용자는 양식 선택을 기본 경로로 사용합니다. 저장소 쓰기 권한이 있는 팀원은 GitHub에서 빈 이슈도 만들 수 있습니다.
+
 ## 완료 기준
 
 - 이슈의 확인 항목을 실제 결과와 대조합니다.
@@ -31,3 +41,30 @@
 ## 커밋
 
 커밋 첫 줄에는 변경 이유를 씁니다. 필요한 경우 `Constraint`, `Confidence`, `Scope-risk`, `Tested`, `Not-tested` 등 Git trailer로 검증과 한계를 남깁니다. AI 작성 서명은 추가하지 않습니다.
+
+각자 저장소를 내려받은 뒤 한 번 설정합니다. Git의 로컬 설정은 push로 다른 사람에게 전달되지 않습니다.
+
+```sh
+git config --local commit.template "$(git rev-parse --show-toplevel)/.gitmessage"
+git config --local --get commit.template
+```
+
+이후 `git commit`을 실행하면 [.gitmessage](.gitmessage)가 편집기에 열립니다. 주석은 제거되므로 실제 제목·본문을 작성합니다. `git commit -m`은 이 편집기 템플릿을 거치지 않습니다. 템플릿은 작성 보조이며 형식을 강제하는 hook은 아닙니다.
+
+## 브랜치와 PR
+
+1. 최신 `main`에서 `feat/<이슈번호>-<작업명>`, `fix/<이슈번호>-<작업명>`, `docs/<이슈번호>-<작업명>` 등 작업 브랜치를 만듭니다.
+2. 변경을 커밋하고 브랜치를 push합니다.
+3. base를 `main`으로 지정해 PR을 만들고 자동 표시되는 [PR 양식](.github/pull_request_template.md)을 채웁니다. CLI에서는 `gh pr create --template .github/pull_request_template.md`로 편집하거나 작성한 본문 파일을 `--body-file`로 전달합니다.
+4. 이슈의 완료 기준을 모두 충족했다면 PR 본문에 `Closes #<이슈번호>`를 실제 번호로 바꿔 적습니다. 여러 이슈는 한 줄에 하나씩 씁니다. 일부 작업만 했다면 `Refs #<이슈번호>`로 연결합니다.
+5. 다른 팀원을 Reviewers로 지정하고 검증 근거·남은 문제를 확인받습니다. 검토가 끝나면 병합하고 이슈와 Projects 상태를 확인합니다.
+
+### 자동 종료 조건
+
+- PR 본문의 종료 키워드가 연결한 이슈는 PR이 기본 브랜치 `main`에 **병합될 때** 자동으로 닫힙니다.
+- PR을 병합하지 않고 닫거나 `Refs`만 쓰면 이슈는 자동 종료되지 않습니다. 다른 브랜치로 향하는 PR에서는 종료 키워드가 적용되지 않습니다.
+- PR 병합과 이슈 종료에 따른 Projects 상태 변화는 보드의 기본 Workflow에서 관리합니다. `완료`로 바뀌었는지 확인합니다.
+- 파일 변경이 없는 회의·협의·검증 티켓은 근거와 검토 결과를 남기고 직접 닫습니다. 모든 티켓에 PR이 필요한 것은 아닙니다.
+- 이는 이슈 자동 종료 설정입니다. PR 자동 병합이나 필수 리뷰를 강제하는 브랜치 보호 설정은 아닙니다.
+
+GitHub 공식 안내: [PR과 이슈 연결](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue), [Projects 기본 자동화](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations).

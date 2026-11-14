@@ -39,6 +39,8 @@
 - 운영 확장에는 과제 마감일을 넣지 않습니다. System 1 날짜는 조건부 실험 목표입니다.
 - [Issues](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues) · [마일스톤](https://github.com/sesac-kolmar-b3/customer-mail-ai/milestones)
 - [백로그 기준표](docs/planning/backlog.md) · [보드 사용 안내](docs/planning/project-board.md) · [협업 규칙](CONTRIBUTING.md)
+- [이슈 양식 선택](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues/new/choose) · [PR 양식](.github/pull_request_template.md) · [커밋 양식](.gitmessage)
+- 첫 clone 뒤 [커밋 템플릿 설정](CONTRIBUTING.md#커밋)을 한 번 실행합니다. 완료한 이슈는 PR 본문에 `Closes #<번호>`로 연결하면 `main` 병합 시 자동으로 닫힙니다.
 
 ## 폴더
 
