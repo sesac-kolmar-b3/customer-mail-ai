@@ -4,6 +4,8 @@
 
 [저장소](https://github.com/sesac-kolmar-b3/customer-mail-ai) · [내 열린 이슈](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues?q=is%3Aissue%20is%3Aopen%20assignee%3A%40me) · [Projects 보드](https://github.com/orgs/sesac-kolmar-b3/projects/1) · [협업 규칙](../CONTRIBUTING.md)
 
+AI에게 작업을 맡긴다면 clone 후 [AI 작업 시작 프롬프트](ai-start-prompt.md)의 예시를 전달합니다. 처음에는 저장소 파악과 내 담당 이슈 추천을 요청하고, 진행할 이슈가 정해지면 번호와 함께 구현·PR 작성 등 원하는 종료 지점을 지정합니다.
+
 ## 1. 처음 한 번: 로그인하고 clone하기
 
 조직 초대를 수락한 **본인 계정**으로 GitHub에 로그인하고 저장소가 열리는지 확인합니다. 비공개 저장소이므로 다른 계정으로 접속하면 보이지 않을 수 있습니다.
@@ -110,15 +112,13 @@ git diff --cached --check
 git commit
 ```
 
-`git diff --cached`에 나온 내용이 이번 커밋에 들어갑니다. `git commit`으로 열린 편집기에는 커밋 템플릿의 주석이 보입니다. 맨 위에 **변경 이유**를 쓰고, 필요한 본문·검증 기록을 덧붙여 저장하고 닫습니다. 아래는 형식 예시이며 검증 내용은 실제 수행한 결과로 바꿉니다.
+`git diff --cached`에 나온 내용이 이번 커밋에 들어갑니다. `git commit`으로 열린 편집기에는 커밋 템플릿의 주석이 보입니다. 맨 위에 **`type(scope): 짧은 설명`** 형식으로 쓰고, 필요한 변경 이유·검증 기록을 덧붙여 저장하고 닫습니다. `scope`는 생략할 수 있습니다. [타입별 기준](../CONTRIBUTING.md#커밋)을 참고하고 아래 검증 내용은 실제 수행한 결과로 바꿉니다.
 
 ```text
-담당자가 추가 확인값의 반영 여부를 확인할 수 있게 한다
+feat(mockup): 추가 확인값의 반영 여부를 보여준다
 
 수정 전후 요약을 비교해 확인값이 누락되는 위치를 찾을 수 있게 한다.
 
-Confidence: high
-Scope-risk: narrow
 Tested: 합성 입력 3건에서 수정 전후 요약 비교
 Not-tested: 실제 고객 데이터
 ```
@@ -146,7 +146,7 @@ git push -u origin HEAD
 |---|---|
 | base | `main` |
 | compare | 방금 push한 본인의 작업 브랜치 |
-| 제목 | 이 변경이 필요한 이유 |
+| 제목 | `type(scope): 짧은 설명` — 예: `feat(mockup): 추가 확인값 입력 화면을 제공한다` |
 | 본문 | 자동으로 표시되는 PR 템플릿의 변경 이유·범위·검증 결과 |
 | Assignees | 작업한 본인 |
 | Reviewers | 검토할 다른 팀원 |
@@ -189,7 +189,7 @@ git push
 
 1. base가 `main`인지, 최신 수정까지 검토됐는지, 연결 이슈 번호가 맞는지 확인합니다. 표시되는 검사 실패나 충돌이 있으면 먼저 해결합니다.
 2. 병합 버튼의 메뉴에서 **Squash and merge**를 선택합니다. 이 가이드에서는 한 이슈의 작업을 한 커밋으로 모으는 방식을 사용합니다.
-3. 병합 커밋의 제목을 변경 이유로 정리하고 필요한 검증 기록을 본문에 남긴 뒤 **Confirm squash and merge**를 누릅니다. [GitHub 병합 안내](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-a-pull-request)
+3. 병합 커밋의 제목도 `type(scope): 짧은 설명` 형식인지 확인하고 변경 이유·검증 기록을 필요한 만큼 본문에 남긴 뒤 **Confirm squash and merge**를 누릅니다. [GitHub 병합 안내](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-a-pull-request)
 4. PR이 **Merged**인지, `Closes`로 연결한 이슈가 **Closed**인지 확인합니다. 보드의 해당 이슈도 `완료`인지 확인합니다. PR 자체를 보드에 추가했다면 그 항목도 확인합니다.
 5. 해당 브랜치에서 이어갈 작업과 다른 열린 PR이 없다면 **Delete branch**로 원격 작업 브랜치를 정리합니다.
 
