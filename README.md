@@ -10,12 +10,15 @@
 
 AI와 작업한다면 **[AI 작업 시작 프롬프트](docs/ai-start-prompt.md)**의 요청 예시를 전달하세요. 저장소 파악·내 담당 이슈 추천과 특정 이슈 구현을 구분해 시작할 수 있습니다.
 
+**[이슈 기반 개인별 상세 작업 지침](docs/planning/team-guides/index.html)**: [임익화](docs/planning/team-guides/im-ikhwa.html) · [이가영](docs/planning/team-guides/lee-gayeong.html) · [이주은](docs/planning/team-guides/lee-jueun.html). 각 이슈의 준비 입력·작업 순서·완료 기준·검증·인계를 담은 HTML입니다. clone한 폴더에서 브라우저로 열면 됩니다.
+
 ## 기준과 일정
 
 [Projects 보드](https://github.com/orgs/sesac-kolmar-b3/projects/1) · [Issues](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues) · [마일스톤](https://github.com/sesac-kolmar-b3/customer-mail-ai/milestones)
 
-- [9차 기획안 PDF](docs/planning/proposal-v9.pdf) · [편집용 PPTX](docs/planning/proposal-v9.pptx)
-- [현재 역할 분담](docs/planning/role-allocation.md): 2026-11-14 재배분. 9차 기획안의 범위·일정은 유지하고 담당은 이 조정안과 실제 Assignees를 기준으로 합니다.
+- **[10차 기획안 PDF](docs/planning/proposal-v10.pdf)** · **[편집용 PPTX](docs/planning/proposal-v10.pptx)**: 역할 재배분·담당별 마일스톤 반영, 기존 Archify와 범례 유지.
+- [이전 9차 PDF](docs/planning/proposal-v9.pdf) · [이전 9차 PPTX](docs/planning/proposal-v9.pptx)
+- [현재 역할 분담](docs/planning/role-allocation.md): 2026-11-14 재배분을 10차 기획안에 반영했습니다. 실제 진행 상태는 GitHub Assignees·Issues·Projects를 확인합니다.
 - 중간발표: **2026-11-27**
 - 평가·결과 정리: **2026-12-12**
 - 최종 제출 계획: **2026-12-18**
