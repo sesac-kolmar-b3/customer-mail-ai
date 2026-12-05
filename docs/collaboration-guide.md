@@ -93,7 +93,7 @@ git branch --show-current
 
 ## 5. 작업을 확인하고 커밋하기
 
-이슈의 완료 기준에 따라 결과를 확인합니다. 예를 들어 분류·요약 작업은 합성 입력과 실제 출력, 목업은 입력·수정·승인 화면 변화를 확인하고 결과를 기록합니다. 현재 저장소 전체에 공통으로 실행하는 앱 테스트 명령은 없으므로 담당 작업에 맞는 실행 방법과 결과를 PR에 씁니다.
+이슈의 완료 기준에 따라 결과를 확인합니다. 예를 들어 분류·요약 작업은 합성 입력과 실제 출력, 목업은 입력·수정·승인 화면 변화를 확인하고 결과를 기록합니다. 실제 시제품(`app/`)을 고쳤다면 `cd app && npm test`(파이프라인)와 `npm run ui`(화면, http://localhost:3000)로 확인합니다. 화면 작업은 n8n·API 키·`npm install` 없이 `npm run ui`만으로 됩니다([app/README](../app/README.md)). PR을 만들면 같은 검사를 CI가 자동으로 다시 실행합니다. 그 밖의 작업은 담당 작업에 맞는 실행 방법과 결과를 PR에 씁니다.
 
 ```sh
 git status --short
@@ -185,7 +185,9 @@ git push
 
 ## 8. 병합하고 자동 종료 확인하기
 
-다른 팀원의 확인이 끝나면 작성자 또는 검토자가 병합합니다. `main` 직접 push 대신 PR을 통한 반영을 팀의 기본 작업 방식으로 사용합니다. 리뷰는 팀 운영 규칙이며 현재 필수 리뷰를 강제하는 설정은 아닙니다.
+다른 팀원의 확인이 끝나면 작성자 또는 검토자가 병합합니다. `main`은 보호돼 있어 직접 push가 거절되고, **CI(`app`)가 통과해야 병합 버튼이 열립니다.** 리뷰 승인은 강제하지 않으며 팀 운영 규칙으로 유지합니다.
+
+> **병합 = 운영 반영.** 병합하면 1분 안에 EC2가 main을 가져가 https://kolmar.dmssh.store 에 반영합니다(화면 파일만 바뀌면 재시작 없음, 코드 변경은 약 30초 재시작). 잘못 병합했다면 PR 화면의 **Revert**로 되돌리는 PR을 만들어 병합합니다.
 
 1. base가 `main`인지, 최신 수정까지 검토됐는지, 연결 이슈 번호가 맞는지 확인합니다. 표시되는 검사 실패나 충돌이 있으면 먼저 해결합니다.
 2. 병합 버튼의 메뉴에서 **Squash and merge**를 선택합니다. 이 가이드에서는 한 이슈의 작업을 한 커밋으로 모으는 방식을 사용합니다.
@@ -224,6 +226,8 @@ git status --short --branch
 | 작업 브랜치 push가 거절됨 | 다른 사람이 같은 브랜치를 수정했는지 확인합니다. 같은 브랜치 담당자와 먼저 맞추고 force push하지 않습니다. |
 | PR에서 main과 충돌 표시 | 작업 브랜치에서 미커밋 변경을 정리한 뒤 `git fetch origin`, `git merge origin/main`을 실행합니다. 충돌 파일을 함께 수정·검증하고 `git add` → `git commit` → `git push`합니다. 해결을 중단하려면 merge 진행 중에 `git merge --abort`를 실행합니다. |
 | 병합했는데 이슈가 열려 있음 | PR의 base가 main인지, 본문에 올바른 `Closes #번호`가 있는지 확인합니다. 완료 기준이 충족됐다는 근거를 확인한 뒤 수동 종료하고 보드도 확인합니다. |
+| main에 push가 거절됨 (`protected branch`) | 정상입니다. main은 PR로만 반영합니다. 작업 브랜치를 만들어 커밋을 옮긴 뒤(`git switch -c 종류/번호-작업명`) push하고 PR을 만듭니다. |
+| PR의 CI(`app`)가 빨간 X | PR의 **Checks** 탭에서 실패한 단계를 엽니다. `workflow.json이 n8n/code와 맞는지`가 실패했다면 `cd app && SMTP_USER=x SMTP_PASS=x npm run build:workflow` 후 커밋·push합니다. 나머지는 로그의 파일·줄을 고치고 `npm test`·`npm run ui`로 확인합니다. |
 | 이슈를 다시 열었는데 보드는 완료 | 실제 진행 상황에 맞게 보드를 `할 일` 또는 `진행 중`으로 직접 바꿉니다. |
 
 명령의 인증 동작은 [GitHub CLI 로그인 안내](https://cli.github.com/manual/gh_auth_login)와 [Git 인증 연결 안내](https://cli.github.com/manual/gh_auth_setup-git)를 기준으로 작성했습니다. 팀의 세부 기준은 [협업 규칙](../CONTRIBUTING.md), [보드 안내](planning/project-board.md), [9차 기획안](planning/proposal-v9.pdf)을 참고합니다.

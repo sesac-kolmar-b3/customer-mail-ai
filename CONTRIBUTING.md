@@ -96,6 +96,14 @@ git config --local --get commit.template
 - PR 병합과 이슈 종료에 따른 Projects 상태 변화는 보드의 기본 Workflow에서 관리합니다. `완료`로 바뀌었는지 확인합니다.
 - 현재 보드에서 이슈 Status를 `완료`로 바꾸면 이슈도 닫힙니다. 검토를 마친 뒤 변경합니다. 다시 연 이슈의 보드 상태는 실제 진행 상황에 맞게 직접 확인합니다.
 - 파일 변경이 없는 회의·협의·검증 티켓은 근거와 검토 결과를 남기고 직접 닫습니다. 모든 티켓에 PR이 필요한 것은 아닙니다.
-- 이는 이슈 자동 종료 설정입니다. PR 자동 병합이나 필수 리뷰를 강제하는 브랜치 보호 설정은 아닙니다.
+- 이는 이슈 자동 종료 설정입니다. PR 자동 병합은 없습니다.
+
+### main 보호·CI·자동 배포 (2026-12-05부터)
+
+- **main에 직접 push할 수 없습니다.** 관리자도 PR로만 반영합니다. 강제 push·브랜치 삭제도 막혀 있습니다.
+- **CI(`app`) 통과가 병합 조건입니다.** 모든 PR에서 [CI](.github/workflows/ci.yml)가 약 10초 동안 JS·화면 HTML·배포 스크립트 문법, `workflow.json` 동기화, `npm test`(테스트 메일 20건), `npm run ui` 실행을 검사합니다.
+- **리뷰 승인은 강제하지 않습니다.** 다른 팀원 검토는 팀 운영 규칙으로 유지합니다.
+- **병합하면 운영 서버에 반영됩니다.** EC2가 1분마다 main을 가져가 https://kolmar.dmssh.store 에 반영합니다. `app/public/` 등 화면 파일만 바뀌면 재시작 없이, 그 밖의 코드는 약 30초 재시작 후 반영됩니다. 잘못 병합했으면 Revert PR을 병합해 되돌립니다.
+- `app/n8n/code/`를 고쳤으면 `SMTP_USER=x SMTP_PASS=x npm run build:workflow`로 `workflow.json`을 다시 만들어 함께 커밋합니다(CI가 확인).
 
 GitHub 공식 안내: [PR과 이슈 연결](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue), [Projects 기본 자동화](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations).
