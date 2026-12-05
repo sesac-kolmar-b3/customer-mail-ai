@@ -23,8 +23,11 @@ const WEBHOOK = `${N8N_URL}/webhook/kolmar-inquiry-run`;
 // 가상 도메인(.example·.test·.invalid) 주소는 실제로 받을 수 없으므로 빼고, SMTP 설정이 없으면 시뮬레이션으로 둔다.
 const realAddr = (p) => p && p.email && !/\.(example|test|invalid|localhost)$/i.test(p.email);
 const fmtAddr = (p) => `${p.name ? `"${p.name}" ` : ''}<${p.email}>`;
+// 담당자 실제 주소는 .env에서만 읽는다(공개 저장소에 개인 메일을 두지 않음). 코드·화면·워크플로우에는 가상 주소만 있다.
+const REAL_STAFF = { S02: process.env.FORMULA_STAFF_EMAIL, S03: process.env.CONTAINER_STAFF_EMAIL };
+const withReal = (p) => (p && (REAL_STAFF[p.id] || '').trim() ? { ...p, email: REAL_STAFF[p.id].trim() } : p);
 async function sendViaN8n(n) {
-  const to = (n.to || []).filter(realAddr); const cc = (n.cc || []).filter(realAddr);
+  const to = (n.to || []).map(withReal).filter(realAddr); const cc = (n.cc || []).map(withReal).filter(realAddr);
   if (!(process.env.SMTP_USER || '').trim() || !(process.env.SMTP_PASS || '').trim()) return { skipped: 'SMTP 미설정, 실제 메일 미발송' };
   if (!to.length) return { skipped: '받는 사람이 모두 가상 주소라 실제 메일 미발송' };
   try {
