@@ -12,8 +12,8 @@
 const STAFF = {
   sales: { id: 'S01', name: '김지훈', role: '영업 담당자', email: 'kolmartest578@gmail.com' },
   // 시연용 실제 주소: 영업 담당자(보내는 계정 = SMTP_USER)가 승인하면 n8n이 제형·용기 담당자에게 실제로 발송
-  formula: { id: 'S02', name: '이수민', role: '제형 개발 담당자', email: 'tkim0156@gmail.com' },
-  container: { id: 'S03', name: '한서진', role: '용기 소싱 담당자', email: '42.4.ilim@gmail.com' },
+  formula: { id: 'S02', name: '이수민', role: '제형 개발 담당자', email: 'sumin.lee@kolmar-test.example' },
+  container: { id: 'S03', name: '한서진', role: '용기 소싱 담당자', email: 'seojin.han@kolmar-test.example' },
 };
 const COLOR = { '초록': ['#1e8e3e', '#e6f4ea'], '노랑': ['#b06000', '#fef7e0'], '빨강': ['#c5221f', '#fce8e6'] };
 const PCOLOR = { '긴급': '#c5221f', '보통': '#b06000', '여유': '#1e8e3e' };
