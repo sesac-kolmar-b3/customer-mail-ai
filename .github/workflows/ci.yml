@@ -3,8 +3,7 @@
 name: CI
 
 on:
-  pull_request:
-    paths: ['app/**', '.github/workflows/ci.yml']
+  pull_request: # 경로 필터 없음: 병합 필수 검사라 문서만 바꾼 PR에서도 돌아야 함 (10초 내외)
   push:
     branches: [main]
     paths: ['app/**', '.github/workflows/ci.yml']
