@@ -17,12 +17,13 @@ npm run ui           # 샘플 결과(테스트 메일 20건)로 화면 서버만
 
 ## 배포 (AWS, 자동)
 
-EC2가 1분마다 `app/scripts/deploy-pull.sh`로 이 저장소 main을 확인합니다. 바깥에서 서버로 밀어 넣지 않고 서버가 가져가는 방식이라 SSH를 열 필요가 없습니다.
+EC2가 1분마다 `app/scripts/deploy-pull.sh`(cron은 배포된 사본 `~/kolma-n8n/scripts/deploy-pull.sh`를 실행)로 이 저장소 main을 확인합니다. 바깥에서 서버로 밀어 넣지 않고 서버가 가져가는 방식이라 SSH를 열 필요가 없습니다.
 
 - `public/`·`test_live/`·`fixtures/`·`README.md`만 바뀌면 파일 교체로 끝납니다(재시작 없음).
 - 그 밖의 코드(`n8n/`·`server/`·`scripts/` 등)가 바뀌면 워크플로우를 다시 불러오고 컨테이너를 재시작합니다(약 1분 동안 접속 불가).
 - 서버의 `.env`(API 키·메일 앱 비밀번호)·`output/`(분석 결과)·`.n8n-data/`는 덮어쓰지 않습니다.
 - 배포 기록: 서버의 `~/kolma-deploy.log`
+- main 브랜치 보호는 무료 비공개 저장소에서 쓸 수 없습니다. **main에 직접 push하지 말고 PR로만 병합**합니다(병합 = 운영 서버 반영).
 
 ## 실행 방법 (전체: n8n 포함)
 
