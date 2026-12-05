@@ -2,7 +2,8 @@
 # EC2 자동 배포: cron이 1분마다 실행한다. 팀 저장소 main의 app/이 바뀌면 ~/kolma-n8n에 반영한다.
 #   public/·test_live/·fixtures/·README만 바뀜 → 파일만 교체 (서버가 요청마다 HTML을 다시 읽음, 재시작 없음)
 #   그 밖(n8n/·server/·scripts/ 등)          → 워크플로우를 다시 불러오고 컨테이너 재시작
-# 설치: crontab -e → * * * * * $HOME/customer-mail-ai/app/scripts/deploy-pull.sh >> $HOME/kolma-deploy.log 2>&1
+# 설치: crontab -e → * * * * * $HOME/kolma-n8n/scripts/deploy-pull.sh >> $HOME/kolma-deploy.log 2>&1
+#   저장소 안(~/customer-mail-ai/app)이 아니라 배포된 사본을 실행한다. 저장소는 매번 reset되지만 사본은 rsync가 파일을 바꿔치기해 실행 중에도 안전하다.
 set -eu
 REPO="$HOME/customer-mail-ai"
 APP="$HOME/kolma-n8n"
