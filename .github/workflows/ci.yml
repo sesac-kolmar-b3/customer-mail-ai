@@ -1,0 +1,63 @@
+# main 병합 = 운영 서버 반영(EC2 cron)이라, 깨진 코드가 병합되기 전에 PR에서 막는다.
+# n8n·npm install 없이 1분 안에 끝나는 검사만 한다.
+name: CI
+
+on:
+  pull_request:
+    paths: ['app/**', '.github/workflows/ci.yml']
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/ci.yml']
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: JS 문법 (서버·스크립트·n8n Code 노드)
+        run: |
+          for f in server/*.js scripts/*.js n8n/build-workflow.js; do node --check "$f"; done
+          # Code 노드 본문은 함수 안에서 실행되므로(최상위 return·await) async 함수로 감싸 검사
+          node -e '
+            const fs = require("fs"); const AsyncFn = (async () => {}).constructor;
+            for (const f of fs.readdirSync("n8n/code")) { new AsyncFn(fs.readFileSync("n8n/code/" + f, "utf8")); }
+            console.log("Code 노드 문법 OK");'
+
+      - name: 화면 HTML 안 스크립트 문법
+        run: |
+          node -e '
+            const fs = require("fs");
+            for (const f of ["public/mail.html", "public/index.html"]) {
+              const s = fs.readFileSync(f, "utf8");
+              for (const m of s.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)) new Function(m[1]);
+              console.log(f, "OK");
+            }'
+
+      - name: 배포 스크립트 문법
+        run: sh -n scripts/deploy-pull.sh
+
+      - name: workflow.json이 n8n/code와 맞는지
+        env: { SMTP_USER: ci, SMTP_PASS: ci } # 메일 기능을 켠 구조로 빌드 (값은 결과에 들어가지 않음)
+        run: |
+          node n8n/build-workflow.js
+          git diff --exit-code -- n8n/workflow.json n8n/build-id.txt || { echo "::error::n8n/code를 고쳤으면 'SMTP_USER=x SMTP_PASS=x npm run build:workflow'로 workflow.json을 다시 만들어 커밋하세요"; exit 1; }
+
+      - name: 파이프라인 시험 (테스트 메일 20건, AI 없이 대체 분석)
+        run: npm test
+
+      - name: 화면 서버 실행 시험 (npm run ui)
+        run: |
+          trap 'echo "--- ui.log"; cat ui.log' ERR
+          HELPER_PORT=3000 npm run ui > ui.log 2>&1 &
+          for i in $(seq 1 20); do curl -fs -o /dev/null http://127.0.0.1:3000/ && break; sleep 1; done
+          curl -fsS -o /dev/null http://127.0.0.1:3000/
+          curl -fsS -o /dev/null http://127.0.0.1:3000/dashboard
+          curl -fsS http://127.0.0.1:3000/api/state | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).results.length;console.log("결과",n,"건");if(n!==20)process.exit(1)})'
