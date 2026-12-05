@@ -1,0 +1,15 @@
+{
+  "id": "H17",
+  "file": "test_holdout/H17.json",
+  "note": "본문은 한 줄, 필수 정보는 읽을 수 있는 CSV 의뢰서에만 있음 (립밤, 비건 필수, 2027-01-22)",
+  "subject": "개발 의뢰서 송부",
+  "from": "오세린 <serin.oh@petalwave.example>",
+  "dateRaw": "2026-11-30 (월) 15:12",
+  "body": "안녕하세요. 의뢰서 첨부드립니다. 검토 부탁드립니다.\n\n오세린 드림",
+  "attachments": [
+    {
+      "file": "H17_attachment.csv",
+      "name": "페탈웨이브_제형개발의뢰서.csv"
+    }
+  ]
+}

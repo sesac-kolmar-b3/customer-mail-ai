@@ -1,0 +1,21 @@
+{
+  "name": "kolma-inquiry-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "고객 문의 메일 자동 분석 AI 프로토타입 (n8n + 대시보드)",
+  "scripts": {
+    "build:workflow": "node n8n/build-workflow.js",
+    "setup": "node n8n/build-workflow.js && node scripts/setup-n8n.js",
+    "start": "node scripts/start.js",
+    "server": "node server/server.js",
+    "ui": "node scripts/ui.js",
+    "mockup": "node scripts/build-mockup.js",
+    "stop": "node scripts/stop.js",
+    "test": "node scripts/test-pipeline.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "n8n": "^2.50.6",
+    "pdf-parse": "1.1.1"
+  }
+}

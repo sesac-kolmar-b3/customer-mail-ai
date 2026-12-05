@@ -1,0 +1,10 @@
+{
+  "id": "N01",
+  "file": "test_noise/N01.json",
+  "note": "빈 메일: 제목·본문·첨부 모두 없음",
+  "subject": "",
+  "from": "no-reply-test <blank.sender@unknown-brand.example>",
+  "to": "고객 문의 접수 <inquiry@kolmar-test.example>",
+  "dateRaw": "2026-11-18 (수) 09:01",
+  "body": ""
+}

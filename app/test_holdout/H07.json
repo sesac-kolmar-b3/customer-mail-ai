@@ -1,0 +1,9 @@
+{
+  "id": "H07",
+  "file": "test_holdout/H07.json",
+  "note": "영어 메일, 필수값 모두 있음 (아이크림 제형, 날짜 없음 + 고객이 리드타임 질문, UTC-05:00 → 날짜 넘어가는 KST 변환)",
+  "subject": "Eye cream formulation - lead time?",
+  "from": "Emily Carter <emily.carter@brightwell-labs.example>",
+  "dateRaw": "2026-11-30 (월) 20:15 (UTC-05:00)",
+  "body": "Hi there,\n\nI'm Emily Carter, product development lead at Brightwell Labs (a US-based skincare brand). We'd like to develop a firming eye cream with you.\n\nKey points:\n* rich but fast-absorbing texture, no greasy film, should sit well under concealer\n* actives: peptides + caffeine, fragrance-free\n* 15 ml per unit - we will source the tube ourselves, so formula only\n* target: sensitive eyes, ophthalmologist-tested claim if possible\n\nWe don't have a fixed launch date yet. What is your typical lead time for a first lab sample, and for production?\n\nThanks,\nEmily\nBrightwell Labs"
+}

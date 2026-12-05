@@ -1,0 +1,9 @@
+{
+  "id": "H05",
+  "file": "test_holdout/H05.json",
+  "note": "베트남어 메일, 필수값 모두 있음 (시트마스크 에센스, 할랄 희망, UTC+07:00 → KST 변환, DD/MM/YYYY 날짜)",
+  "subject": "Yêu cầu phát triển công thức tinh chất cho mặt nạ giấy",
+  "from": "Nguyễn Thị Lan <lan.nguyen@hoasen-cosmetics.example>",
+  "dateRaw": "2026-11-26 (목) 16:20 (UTC+07:00)",
+  "body": "Kính gửi Quý công ty,\n\nTôi là Nguyễn Thị Lan, quản lý phát triển sản phẩm tại Công ty TNHH Mỹ phẩm Hoa Sen (Hoa Sen Cosmetics).\nChúng tôi muốn đặt phát triển công thức tinh chất (essence) cho mặt nạ giấy dưỡng ẩm, ra mắt tại thị trường Việt Nam.\n\n- Sản phẩm: mặt nạ giấy (sheet mask), chỉ cần phát triển phần tinh chất, miếng mặt nạ chúng tôi tự lo\n- Công dụng: cấp ẩm, làm dịu da sau khi đi nắng\n- Thành phần mong muốn: rau má (centella), nha đam\n- Cảm giác: mỏng nhẹ, không dính\n- Dung tích tinh chất: 25ml/miếng\n- Mong muốn có chứng nhận Halal\n\nChúng tôi mong nhận được mẫu thử trước ngày 15/01/2027.\n\nTrân trọng,\nNguyễn Thị Lan\nHoa Sen Cosmetics"
+}

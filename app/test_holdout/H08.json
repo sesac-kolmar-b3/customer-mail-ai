@@ -1,0 +1,9 @@
+{
+  "id": "H08",
+  "file": "test_holdout/H08.json",
+  "note": "프랑스어 메일, 제품 형태를 고객이 아직 결정 못 함 (세럼 vs 페이스오일) + 상대 날짜 \"début février\" + 유기농 인증 희망",
+  "subject": "Demande de développement – soin visage éclat",
+  "from": "Camille Moreau <camille@maison-clairval.example>",
+  "dateRaw": "2026-12-01 (화) 17:10 (UTC+01:00)",
+  "body": "Bonjour,\n\nJe suis Camille Moreau, fondatrice de la Maison Clairval, marque de soins naturels basée à Lyon.\nNous souhaitons développer un soin visage « éclat » à base de vitamine C stabilisée et d'huile de rose musquée. Nous hésitons encore entre un sérum et une huile visage : le format dépendra de vos recommandations sur la stabilité de la vitamine C.\n\nNos attentes :\n- texture légère, pénétration rapide\n- parfum très léger ou sans parfum\n- certification bio (COSMOS Organic) souhaitée\n\nNous aimerions recevoir les premiers échantillons début février 2027.\n\nBien cordialement,\nCamille Moreau\nMaison Clairval"
+}
