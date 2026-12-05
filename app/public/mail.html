@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>문의 메일함 — AI 자동 분석</title>
+<style>
+  :root {
+    --bg: #eef1f6; --surface: #fff; --hover: #f3f5f9; --sel: #e3e9fb; --line: #e2e6ee;
+    --ink: #1d2433; --ink2: #5b6577; --ink3: #8d96a7;
+    --accent: #3451d1; --accent-bg: #e6ebfd; --accent-ink: #2a40a8;
+    --g: #1d7a3d; --g-bg: #e3f3e8; --y: #925a00; --y-bg: #fdf1d6; --r: #bf2b23; --r-bg: #fbe6e4; --x: #5f6876; --x-bg: #eceff3;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif; background: var(--bg); color: var(--ink); font-size: 14px; display: flex; flex-direction: column; overflow: hidden; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  /* ── 상단 바 ── */
+  .top { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 12px; flex-shrink: 0; }
+  .menu-btn { width: 40px; height: 40px; border: none; background: none; border-radius: 50%; font-size: 18px; color: var(--ink2); }
+  .menu-btn:hover { background: rgba(0,0,0,.06); }
+  .brand { display: flex; align-items: center; gap: 10px; width: 212px; flex-shrink: 0; }
+  .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #3451d1, #19a3a3); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 15px; }
+  .brand b { font-size: 18px; letter-spacing: -.3px; }
+  .brand small { display: block; font-size: 11px; color: var(--ink2); margin-top: -2px; }
+  .search { flex: 1; max-width: 720px; display: flex; align-items: center; gap: 10px; background: #e3e8f1; border-radius: 24px; padding: 0 16px; height: 46px; transition: background .15s, box-shadow .15s; }
+  .search:focus-within { background: var(--surface); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .search input { flex: 1; border: none; outline: none; background: none; font-size: 15px; }
+  .search .ic { color: var(--ink2); }
+  .top .sp { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .eng { background: var(--accent-bg); color: var(--accent-ink); }
+  .eng.mock { background: #fff0dc; color: #94500a; }
+  .icon-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: none; color: var(--ink2); font-size: 17px; display: grid; place-items: center; text-decoration: none; position: relative; }
+  .icon-btn:hover { background: rgba(0,0,0,.06); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; flex-shrink: 0; }
+  .me { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 4px; border-radius: 999px; }
+  .me .who { font-size: 12px; line-height: 1.25; } .me .who span { color: var(--ink2); font-size: 11px; }
+  .pop { position: absolute; top: 44px; right: 0; background: var(--surface); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 8px; z-index: 30; min-width: 260px; display: none; text-align: left; color: var(--ink); font-size: 13px; }
+  .pop.on { display: block; }
+  .pop label, .pop a { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+  .pop label:hover, .pop a:hover { background: var(--hover); }
+  /* ── 본문 3단 ── */
+  .app { flex: 1; display: flex; min-height: 0; }
+  nav { width: 248px; flex-shrink: 0; padding: 4px 12px 16px 8px; overflow-y: auto; transition: width .15s; }
+  nav.mini { width: 72px; }
+  nav.mini .lbl, nav.mini .cnt, nav.mini .sec-t, nav.mini .runbox small { display: none; }
+  .run { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px 0 16px; border: none; border-radius: 16px; background: #c9d6ff; color: #13235f; font-weight: 700; font-size: 14px; margin: 4px 0 6px 4px; box-shadow: 0 1px 2px rgba(0,0,0,.12); transition: box-shadow .15s; }
+  .run:hover { box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  .run:disabled { opacity: .6; cursor: progress; }
+  .run .ic { font-size: 18px; }
+  .runbox small { display: block; color: var(--ink2); font-size: 11px; margin: 0 0 12px 12px; }
+  .fi { display: flex; align-items: center; gap: 14px; height: 34px; padding: 0 12px 0 22px; border-radius: 0 17px 17px 0; cursor: pointer; color: var(--ink); user-select: none; }
+  .fi:hover { background: rgba(0,0,0,.05); }
+  .fi.on { background: var(--sel); font-weight: 700; color: var(--accent-ink); }
+  .fi .ic { width: 20px; text-align: center; font-size: 15px; }
+  .fi .lbl { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fi .cnt { font-size: 12px; font-weight: 700; }
+  .sec-t { font-size: 13px; font-weight: 600; color: var(--ink2); padding: 16px 22px 6px; }
+  .ldot { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  main { flex: 1; min-width: 0; display: flex; gap: 8px; padding: 0 16px 16px 0; }
+  .pane { background: var(--surface); border-radius: var(--radius); min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .list { width: 470px; flex-shrink: 0; }
+  .list.wide { width: auto; flex: 1; }
+  .reader { flex: 1; min-width: 0; }
+  .reader.hide { display: none; }
+  .bar { height: 48px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+  .bar .t { font-weight: 700; font-size: 15px; margin-left: 6px; }
+  .bar .sp { flex: 1; }
+  .bar .meta { font-size: 12px; color: var(--ink2); }
+  .chips { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; flex-shrink: 0; }
+  .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 3px 10px; font-size: 12px; }
+  .chip.on { background: var(--accent-bg); border-color: #b9c6f6; color: var(--accent-ink); font-weight: 700; }
+  .rows { overflow-y: auto; flex: 1; }
+  .row { display: grid; grid-template-columns: 18px 1fr auto; gap: 4px 10px; padding: 10px 14px 10px 12px; border-bottom: 1px solid #edf0f4; cursor: pointer; position: relative; }
+  .row:hover { box-shadow: inset 1px 0 0 #dadce0, inset -1px 0 0 #dadce0, 0 1px 2px rgba(60,64,67,.2); z-index: 1; }
+  .row.on { background: var(--sel); }
+  .row.unread .from, .row.unread .subj { font-weight: 800; }
+  .row .sig { grid-row: 1 / span 3; padding-top: 3px; }
+  .row .from { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .time { font-size: 12px; color: var(--ink2); white-space: nowrap; text-align: right; }
+  .row .subj { grid-column: 2 / span 2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .snip { grid-column: 2 / span 2; color: var(--ink2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .tags { grid-column: 2 / span 2; display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+  .sd { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .sd.초록 { background: var(--g); } .sd.노랑 { background: #e0a100; } .sd.빨강 { background: var(--r); } .sd.제외 { background: #a5adba; }
+  .t-cust.c-old { background: #e8f0fe; color: #1a4fb8; } .t-cust.c-again { background: #f3e8fd; color: #7627bb; } .t-cust.c-new { background: #e6f4ea; color: #137333; } .t-cust.c-chk { background: #fef7e0; color: #8a5a00; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
+  .t-초록 { background: var(--g-bg); color: var(--g); } .t-노랑 { background: var(--y-bg); color: var(--y); } .t-빨강 { background: var(--r-bg); color: var(--r); } .t-제외 { background: var(--x-bg); color: var(--x); }
+  .t-type { background: #eef0f5; color: #3f4859; }
+  .t-p { border: 1px solid currentColor; }
+  .t-dd { background: #eef1f6; color: #3c4858; } .t-dd.soon { background: #fff1e0; color: #b45309; } .t-dd.over { background: #fde8e8; color: #c5221f; }
+  .p-긴급 { color: var(--r); } .p-보통 { color: var(--y); } .p-여유 { color: var(--g); } .p-확인 { color: var(--ink2); }
+  .t-lang { background: #e8f1ff; color: #2357b5; }
+  .t-att { color: var(--ink2); }
+  .empty { padding: 60px 30px; text-align: center; color: var(--ink2); line-height: 1.7; }
+  .empty .big { font-size: 44px; }
+  /* ── 읽기 창 ── */
+  .rd { overflow-y: auto; flex: 1; padding: 18px 28px 40px; }
+  .rd h1 { font-size: 21px; font-weight: 500; margin: 4px 0 10px; line-height: 1.4; }
+  .rd h1 .tag { font-size: 12px; vertical-align: middle; margin-left: 4px; }
+  .ai { border: 1px solid #cfd8fb; background: linear-gradient(180deg, #f4f6ff, #fff); border-radius: 12px; padding: 14px 16px; margin: 6px 0 18px; }
+  .ai .h { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--accent-ink); font-size: 13px; }
+  .ai .h .sp { flex: 1; }
+  .ai ol { margin: 8px 0 6px; padding-left: 22px; line-height: 1.75; }
+  /* 판정·우선순위·고객 구분: '항목 | 내용' 두 칸, 상태는 색 배지로 (작아서 안 보인다는 피드백 반영) */
+  .ai .why { display: grid; gap: 9px; font-size: 14.5px; color: var(--ink); border-top: 1px dashed #d5dcf5; padding-top: 12px; margin-top: 10px; line-height: 1.55; }
+  .ai .why .wr { display: grid; grid-template-columns: 76px 1fr; gap: 12px; align-items: baseline; }
+  .ai .why .wl { font-size: 13px; font-weight: 700; color: var(--ink2); }
+  .ai .why .wv { min-width: 0; word-break: break-word; }
+  .ai .why .wtag { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 6px; margin-right: 8px; }
+  .ai .why .wr.sub { font-size: 12.5px; color: var(--ink3); }
+  .ai .why .wr.sub .wl { font-size: 12px; color: var(--ink3); }
+  @media (max-width: 700px) { .ai .why .wr { grid-template-columns: 1fr; gap: 2px; } }
+  .lnk { border: none; background: none; color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 4px; border-radius: 6px; }
+  .lnk:hover { background: var(--accent-bg); }
+  table.kv { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+  table.kv td { border-top: 1px solid #e4e8f3; padding: 6px 8px; vertical-align: top; }
+  table.kv td:first-child { width: 150px; color: var(--ink2); }
+  table.kv .req { color: var(--r); }
+  table.kv .miss { color: var(--r); font-weight: 700; }
+  table.kv .exp { color: var(--ink3); font-size: 11.5px; }
+  .ok { color: var(--g); font-weight: 700; } .ng { color: var(--r); font-weight: 700; }
+  .hd { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+  .hd .who { flex: 1; min-width: 0; }
+  .hd .who b { font-size: 14px; } .hd .who .em { color: var(--ink2); font-size: 12px; }
+  .hd .who .to { color: var(--ink2); font-size: 12px; margin-top: 2px; }
+  .hd .dt { font-size: 12px; color: var(--ink2); text-align: right; white-space: nowrap; }
+  .trbar { display: flex; align-items: center; gap: 10px; background: #f3f6fb; border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-bottom: 14px; color: var(--ink2); }
+  .trbar b { color: var(--ink); }
+  .trbar button { border: none; background: none; color: var(--accent); font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+  .trbar button:hover { background: var(--accent-bg); }
+  .trbar button:disabled { color: var(--ink3); cursor: not-allowed; background: none; }
+  .body { white-space: pre-wrap; line-height: 1.75; font-size: 14px; padding-left: 46px; word-break: break-word; }
+  .body.trans { background: #f6f9ff; border-left: 3px solid #8aa2ee; padding: 12px 16px; margin-left: 46px; border-radius: 0 8px 8px 0; }
+  /* 원문·번역 나란히 보기: 같은 data-i 문장끼리 호버로 함께 강조 */
+  .bi { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-left: 46px; }
+  .bi .col { white-space: pre-wrap; line-height: 1.75; font-size: 14px; word-break: break-word; padding: 12px 14px; border-radius: 8px; background: #fafafa; border: 1px solid #e6e8eb; min-width: 0; }
+  .bi .col.ko { background: #f6f9ff; border-color: #cbd6f6; }
+  .bi .lbl { display: block; font-size: 11px; font-weight: 700; color: var(--ink3); letter-spacing: .02em; margin-bottom: 8px; white-space: normal; }
+  .bi .subj { display: block; font-weight: 700; margin-bottom: 10px; white-space: normal; }
+  .bi .sg { border-radius: 3px; transition: background-color .12s; }
+  .bi .sg.hl { background: #ffe8a3; box-shadow: 0 0 0 2px #ffe8a3; }
+  .bi .sg.na { text-decoration: underline dotted #9aa0a6; text-underline-offset: 3px; }
+  .bi-note { margin: 6px 0 0 46px; font-size: 11.5px; color: var(--ink3); }
+  @media (max-width: 1100px) { .bi { grid-template-columns: 1fr; } }
+  .atts { display: flex; gap: 10px; flex-wrap: wrap; padding-left: 46px; margin-top: 18px; }
+  .att { width: 210px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; text-decoration: none; color: inherit; background: var(--surface); }
+  .att .pv { height: 92px; display: grid; place-items: center; background: #f4f6fa; font-size: 30px; overflow: hidden; }
+  .att .pv img { width: 100%; height: 100%; object-fit: cover; }
+  .att .nm { padding: 7px 10px 2px; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .att .st { padding: 0 10px 8px; font-size: 11.5px; }
+  .att.bad { border-color: #f1b8b3; } .att.bad .pv { background: var(--r-bg); }
+  .missing-att { margin: 18px 0 0 46px; font-size: 13px; color: var(--y); background: var(--y-bg); border-radius: 8px; padding: 8px 12px; }
+  .reply { margin: 26px 0 0 46px; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.08); overflow: hidden; }
+  .reply .rh { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #f7f8fb; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .reply .rh .sp { flex: 1; }
+  .reply .rf { padding: 8px 14px; font-size: 13px; color: var(--ink2); border-bottom: 1px solid #eef0f4; }
+  .reply .rf b { color: var(--ink); font-weight: 600; }
+  .reply textarea { width: 100%; border: none; outline: none; resize: vertical; padding: 12px 14px; min-height: 260px; line-height: 1.7; font-size: 14px; }
+  .reply .rb { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid #eef0f4; }
+  .reply .rf input { border: none; outline: none; font: inherit; font-weight: 600; color: var(--ink); width: calc(100% - 40px); background: transparent; }
+  .reply.done { background: #fbfcfe; } .reply.done .body { padding: 0 14px 12px; }
+  .approve { margin: 26px 0 0 46px; border: 1px solid #bfe3c9; background: #f3fbf5; border-radius: 12px; padding: 4px 0; }
+  .approve .ah { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 13px; color: #155c2e; } .approve .ah .sp { flex: 1; }
+  .approve .rf { padding: 4px 14px; font-size: 13px; color: var(--ink2); } .approve .rf b { color: var(--ink); }
+  .approve .rb { display: flex; gap: 8px; padding: 10px 14px; flex-wrap: wrap; align-items: center; }
+  .approve .preview { margin: 8px 14px 0; padding: 12px 14px; background: #fff; border: 1px solid #dfe7e1; border-radius: 8px; white-space: pre-wrap; line-height: 1.7; font-size: 13.5px; max-height: 360px; overflow: auto; }
+  .t-rv.wait { background: #e6f4ea; color: #137333; border: 1px dashed #34a853; } .t-rv.draft { background: #fff4e5; color: #b45309; border: 1px dashed #e0a100; } .t-rv.done { background: #eef1f6; color: #5f6368; }
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 7px 16px; font-size: 13px; font-weight: 600; }
+  .btn:hover { background: var(--hover); }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.pri:hover { background: #2a43b8; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: none; background: var(--surface); padding: 4px 10px; font-size: 12px; }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .fwd { margin: 26px 0 0 46px; font-size: 13px; background: var(--g-bg); color: #155c2e; border-radius: 10px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; }
+  .fwd .sp { flex: 1; }
+  iframe.mail { width: 100%; border: none; min-height: 900px; }
+  .note { font-size: 12px; color: var(--ink2); background: #fff7e3; border: 1px solid #f2dfa9; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+  table.grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.grid th { position: sticky; top: 0; background: #f7f8fb; text-align: left; padding: 8px; border-bottom: 1px solid var(--line); font-weight: 600; color: var(--ink2); white-space: nowrap; }
+  table.grid td { padding: 8px; border-bottom: 1px solid #eef0f4; vertical-align: top; }
+  table.grid tr.click { cursor: pointer; } table.grid tr.click:hover td { background: var(--hover); }
+  .kpis { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; min-width: 150px; }
+  .kpi .k { font-size: 12px; color: var(--ink2); } .kpi .v { font-size: 22px; font-weight: 800; margin-top: 2px; } .kpi .d { font-size: 11px; color: var(--ink3); }
+  /* ── 스낵바(실행 상태) ── */
+  .snack { position: fixed; left: 24px; bottom: 24px; background: #2b3140; color: #fff; border-radius: 10px; padding: 12px 16px; font-size: 13px; display: none; align-items: center; gap: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.25); z-index: 40; max-width: 560px; }
+  .snack.on { display: flex; }
+  .snack.err { background: #8c1d18; }
+  .snack button { background: none; border: none; color: #a9bcff; font-weight: 700; }
+  .spin { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (max-width: 1100px) { .list { width: 380px; } nav { width: 72px; } nav .lbl, nav .cnt, nav .sec-t, nav .runbox small { display: none; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <button class="menu-btn" id="navToggle" title="메뉴 접기/펼치기">☰</button>
+  <div class="brand"><div class="logo">AI</div><div><b>문의 메일함</b><small>고객 문의 자동 분석</small></div></div>
+  <label class="search"><span class="ic">🔍</span><input id="q" placeholder="메일 검색 (고객사, 제목, 제품, 요약…)"><span class="ic" id="qClear" style="cursor:pointer;display:none">✕</span></label>
+  <div class="sp"></div>
+  <span class="pill eng" id="engine">엔진 확인 중</span>
+  <div style="position:relative" class="live-only">
+    <button class="icon-btn" id="setBtn" title="설정">⚙</button>
+    <div class="pop" id="setPop">
+      <label><input type="checkbox" id="noise"> 정제 테스트 메일(빈 메일·중복 4건) 함께 받기</label>
+      <a id="n8nLink" target="_blank" rel="noopener">🔗 n8n 워크플로우 열기</a>
+      <a href="/api/export.xlsx" id="xlsxLink">⬇ 테스트 결과 xlsx 내려받기</a>
+      <a href="/dashboard">📊 분석 대시보드 보기</a>
+    </div>
+  </div>
+  <div style="position:relative">
+    <button class="me icon-btn" id="meBtn" style="width:auto;height:auto;border-radius:999px" title="담당자 메일함 전환"><span class="avatar" id="meAv"></span><span class="who" id="meWho"></span></button>
+    <div class="pop" id="mePop"></div>
+  </div>
+</div>
+<div class="app">
+  <nav id="nav"></nav>
+  <main>
+    <section class="pane list" id="list"></section>
+    <section class="pane reader" id="reader"></section>
+  </main>
+</div>
+<div class="snack" id="snack"></div>
+
+<script>
+const EMBED = window.__EMBEDDED_STATE__ || null;
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const FIELDS = ['수신일시','발신자명','발신자 이메일','고객사명','이메일 제목','문의유형','제품 분류','제품명','요구일자','사용감','색상','효능 효과','컨셉','인증(비건/할랄/천연유기농)','기타 정보'];
+const REQUIRED = FIELDS.slice(0, 7);
+const STAFF = [
+  { id: 'S01', name: '김지훈', role: '영업 담당자', email: 'kolmartest578@gmail.com', color: '#3451d1' },
+  { id: 'S02', name: '이수민', role: '제형 개발 담당자', email: 'tkim0156@gmail.com', color: '#0f8a7e' },
+  { id: 'S03', name: '한서진', role: '용기 소싱 담당자', email: '42.4.ilim@gmail.com', color: '#b4572a' },
+];
+// 원문·번역 나란히 보기: 한쪽 문장에 마우스를 올리면 같은 번호(data-i)의 문장을 양쪽에서 강조하고, 반대편 문장이 안 보이면 보이게 스크롤
+// (화면을 다시 그려도 유지되도록 문서에 한 번만 건다)
+document.addEventListener('mouseover', (ev) => {
+  const s = ev.target.closest && ev.target.closest('.bi .sg');
+  document.querySelectorAll('.bi .sg.hl').forEach((x) => { if (!s || x.dataset.i !== s.dataset.i) x.classList.remove('hl'); });
+  if (!s) return;
+  document.querySelectorAll(`.bi .sg[data-i="${s.dataset.i}"]`).forEach((x) => { x.classList.add('hl'); if (x !== s) x.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+});
+const ui = { me: 'S01', folder: 'inbox', sel: null, q: '', chip: '전체', showTr: false, showFields: false, draftLang: 'ko', read: new Set(JSON.parse(localStorage.getItem('readIds') || '[]')), edits: {} };
+let S = { run: { status: 'idle' }, results: [] };
+let timer = null;
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const isMiss = (v) => !v || (/^\(/.test(String(v).trim()) && String(v).trim() !== '(제목 없음)');
+const me = () => STAFF.find((s) => s.id === ui.me);
+const analyzed = () => S.results.filter((r) => !r.excluded && r.judgement).sort((a, b) => (b.receivedAt || '').localeCompare(a.receivedAt || ''));
+const excluded = () => S.results.filter((r) => r.excluded);
+const priCls = (p) => /^긴급/.test(p) ? '긴급' : /^보통/.test(p) ? '보통' : /^여유/.test(p) ? '여유' : '확인';
+// 고객 구분 (n8n Data Table 조회 결과): 기존 고객 / 재문의 / 신규 고객 후보 / 확인 필요
+const custCls = (st) => `c-${{ '기존 고객': 'old', '재문의': 'again', '신규 고객 후보': 'new' }[st] || 'chk'}`;
+const custTag = (r) => (r.customer ? `<span class="tag t-cust ${custCls(r.customer.status)}" title="${esc(r.customer.basis)}">${esc(r.customer.status)}</span>` : '');
+const sigTag = (s) => `<span class="tag t-${s}">${s === '초록' ? '● 초록' : s === '노랑' ? '● 노랑' : s === '빨강' ? '● 빨강' : s}</span>`;
+const priTag = (p) => `<span class="tag t-p p-${priCls(p)}">${esc(p.replace(' (긴급 표현 있음)', '·긴급표현'))}</span>`;
+// 오늘(KST) 기준 D-day — 우선순위 등급은 수신일 기준으로 고정, 이 표기는 화면을 열 때마다 다시 계산
+const kstToday = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+function dueDateOf(r) {
+  const p = r.judgement.priority;
+  if (p.dueDate) return p.dueDate;
+  // 상대 표현·날짜 없음은 추정일로 D-day를 표기하지 않는다 (고객 확인 날짜 입력 후 표기)
+  if (p.dueType === '상대' || p.dueType === '없음' || 'confirmed' in p) return null;
+  if (p.dday == null || !r.receivedAt) return null; // 이전 결과 호환: 수신일 + 수신일 기준 D-day
+  const d = new Date(r.receivedAt.slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + p.dday);
+  return d.toISOString().slice(0, 10);
+}
+function todayDday(r) {
+  const due = dueDateOf(r); if (!due) return null;
+  const n = Math.round((Date.parse(due + 'T00:00:00Z') - Date.parse(kstToday() + 'T00:00:00Z')) / 86400000);
+  return { n, label: n > 0 ? `D-${n}` : n === 0 ? 'D-Day' : `D+${-n} 지남`, due };
+}
+// 우선순위 등급: 오늘(KST)부터 고객사 희망일까지 남은 일수 + 긴급 표현 — 화면을 열 때마다 다시 계산
+function levelOf(r) {
+  const p = r.judgement.priority; const t = todayDday(r);
+  if (!t) return p.level;
+  return t.n <= 14 || (p.urgentExpressions || []).length ? '긴급' : t.n <= 45 ? '보통' : '여유';
+}
+function basisOf(r) {
+  const p = r.judgement.priority; const t = todayDday(r);
+  if (!t) return p.basis;
+  const u = p.urgentExpressions || [];
+  return `희망일 ${t.due} · 오늘(${kstToday()}) 기준 ${t.label}${u.length ? ` + 긴급 표현 "${u.join('", "')}"` : ''}`;
+}
+const ddayTag = (r) => { const t = todayDday(r); return t ? `<span class="tag t-dd ${t.n < 0 ? 'over' : t.n <= 7 ? 'soon' : ''}" title="요구일 ${t.due} · 오늘(${kstToday()}) 기준">${t.label}</span>` : ''; };
+const initial = (name) => (String(name || '?').replace(/^\(.*?:\s*/, '').trim()[0] || '?').toUpperCase();
+const colorOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 45% 45%)`; };
+function shortTime(kst) {
+  if (!kst) return '';
+  const [d, t] = kst.split(' ');
+  const [, m, day] = d.split('-');
+  return `${+m}월 ${+day}일 ${t || ''}`.trim();
+}
+const fromLabel = (r) => { const e = r.extracted || {}; const c = isMiss(e['고객사명']) ? '' : e['고객사명']; const n = isMiss(e['발신자명']) ? (r.from.name || r.from.email) : e['발신자명']; return c ? `${n} · ${c}` : n; };
+
+// ── 폴더별 메일 목록 ──
+function inboxFor(staffId) {
+  const A = analyzed();
+  if (staffId === 'S01') return A; // 영업 담당자: 고객 메일이 바로 들어오는 메일함 (별도 접수함 없음)
+  const type = staffId === 'S02' ? '제형 개발' : '용기 소싱';
+  // 실제로 전달된(sentAt 있음) 알림 중 받는 사람 또는 참조에 포함된 것 — 초록은 영업 담당자가 승인해야 여기에 들어온다
+  // (혼합 문의 '제형 개발 + 용기 소싱'은 두 담당자 모두에게 보인다)
+  return A.filter((r) => r.notification && r.notification.sentAt && [...r.notification.to, ...(r.notification.cc || [])].some((t) => t.id === staffId) && ((r.extracted || {})['문의유형'] || '').includes(type));
+}
+// 영업 검토 상태: 초록 = 승인 대기 → 전달 완료 / 노랑·빨강 = 초안 → 발송 완료
+const rv = (r) => r.review || (r.judgement && r.judgement.signal === '초록' ? { type: '전달 승인', status: '전달 완료' } : { type: '고객 회신', status: '초안' });
+const pendingApproval = (r) => rv(r).type === '전달 승인' && rv(r).status === '승인 대기';
+const pendingReply = (r) => rv(r).type === '고객 회신' && ['승인 대기', '초안'].includes(rv(r).status) && r.draft && r.draft.to;
+// 초록 + 희망 일정 불명확: 담당자 전달과 별도로 고객 날짜 확인 회신 (dateDraft / review.dateReply)
+const dateRv = (r) => (r.review && r.review.dateReply) || null;
+const pendingDate = (r) => !!(r.dateDraft && dateRv(r) && ['승인 대기', '초안'].includes(dateRv(r).status));
+const dateSent = (r) => !!(dateRv(r) && dateRv(r).status === '발송 완료');
+const isSent = (r) => ['전달 완료', '발송 완료'].includes(rv(r).status) || dateSent(r);
+const sentAtOf = (r) => rv(r).type === '전달 승인' ? (r.notification && r.notification.sentAt) || (dateRv(r) && dateRv(r).sentAt) : rv(r).sentAt;
+function rvTag(r) {
+  const s = rv(r).status;
+  const cls = ['승인 대기', '초안'].includes(s) ? 'wait' : 'done';
+  const txt = s === '초안' ? '승인 대기' : s === '발송 완료' ? '전송 완료' : s;
+  return `<span class="tag t-rv ${cls}">${txt}</span>${pendingDate(r) && s !== '승인 대기' ? '<span class="tag t-rv wait">일정 확인 회신 대기</span>' : ''}`;
+}
+function folders() {
+  const A = analyzed(); const I = inboxFor(ui.me); const sales = ui.me === 'S01';
+  const f = [
+    { id: 'inbox', ic: '📥', lbl: sales ? '받은편지함' : '받은 알림', items: sales ? I : I, kind: sales ? 'mail' : 'notif' },
+    { id: 'urgent', ic: '⏰', lbl: '긴급 처리', items: I.filter((r) => /^긴급/.test(levelOf(r))), kind: sales ? 'mail' : 'notif' },
+  ];
+  if (sales) {
+    // 승인 대기: 초록(담당자 전달) + 노랑·빨강(고객 회신) 모두 — 영업 담당자가 승인하거나 수정해야 나간다
+    f.push({ id: 'approve', ic: '✅', lbl: '승인 대기', items: A.filter((r) => pendingApproval(r) || pendingReply(r) || pendingDate(r)), kind: 'mail' });
+    f.push({ id: 'sent', ic: '📤', lbl: '보낸편지함', items: A.filter(isSent), kind: 'sent' });
+    f.push({ id: 'excluded', ic: '🗑', lbl: '정제 제외', items: excluded(), kind: 'excluded' });
+  }
+  return f;
+}
+function labelFolders() {
+  const I = inboxFor(ui.me);
+  return [
+    { id: 'L:초록', ic: '<span class="ldot" style="background:var(--g)"></span>', lbl: '초록 · 담당자 전달', items: I.filter((r) => r.judgement.signal === '초록') },
+    { id: 'L:노랑', ic: '<span class="ldot" style="background:#e0a100"></span>', lbl: '노랑 · 정보 확인 요청', items: I.filter((r) => r.judgement.signal === '노랑') },
+    { id: 'L:빨강', ic: '<span class="ldot" style="background:var(--r)"></span>', lbl: '빨강 · 첨부 재전송', items: I.filter((r) => r.judgement.signal === '빨강') },
+    { id: 'L:제형 개발', ic: '<span class="ldot" style="background:#7a5af5"></span>', lbl: '제형 개발', items: I.filter((r) => ((r.extracted || {})['문의유형'] || '').includes('제형 개발')) },
+    { id: 'L:용기 소싱', ic: '<span class="ldot" style="background:#19a3a3"></span>', lbl: '용기 소싱', items: I.filter((r) => ((r.extracted || {})['문의유형'] || '').includes('용기 소싱')) },
+  ].map((x) => ({ ...x, kind: ui.me === 'S01' ? 'mail' : 'notif' }));
+}
+const allFolders = () => [...folders(), ...labelFolders(), ...(ui.me === 'S01' ? [{ id: 'eval', ic: '📊', lbl: '평가 · 정답 비교', items: [], kind: 'eval' }] : [])];
+const curFolder = () => allFolders().find((f) => f.id === ui.folder) || allFolders()[0];
+
+// ── 데이터 로드 ──
+// 실시간 갱신: 서버가 상태를 저장할 때마다 'state' 이벤트를 보낸다(SSE) → 그때만 /api/state를 다시 읽는다.
+// 분석 결과가 연달아 저장될 때는 300ms로 묶어 한 번만 읽는다. 연결이 끊기면 브라우저가 3초 뒤 자동 재연결.
+let events = null;
+const live = () => events && events.readyState === 1;
+function listen() {
+  if (EMBED || !window.EventSource || events) return;
+  events = new EventSource('/api/events');
+  events.addEventListener('state', () => { clearTimeout(listen.t); listen.t = setTimeout(load, 300); });
+  events.onopen = () => load(); // 연결·재연결 직후 놓친 변경 반영
+}
+async function load() {
+  if (EMBED) { S = EMBED; render(); return; }
+  // 내용이 바뀌었을 때만 다시 그린다 (매번 다시 그리면 스크롤·입력 중인 내용이 초기화됨)
+  let changed = true;
+  try {
+    const text = await (await fetch('/api/state', { cache: 'no-store' })).text();
+    changed = text !== load.last; load.last = text;
+    if (changed) S = JSON.parse(text);
+  } catch { S.run = { status: 'error', error: '보조 서버에 연결할 수 없습니다. 터미널에서 npm start 실행 여부를 확인하세요.' }; load.last = null; }
+  if (changed) render();
+  // 평소에는 서버가 알려줄 때만 다시 읽는다(SSE). 알림 연결이 끊긴 동안에만 30초마다 확인
+  clearTimeout(timer); if (!live()) timer = setTimeout(load, 30000);
+}
+
+// ── 렌더링 ──
+function renderTop() {
+  const e = $('#engine'); const first = analyzed()[0];
+  if (EMBED) { e.className = 'pill eng'; e.textContent = first ? `목업 · ${first.analysisMeta.engine}` : '목업'; }
+  else if (S.llm && S.llm.enabled) { e.className = 'pill eng'; e.textContent = `AI: OpenAI · ${S.llm.model}`; }
+  else { e.className = 'pill eng mock'; e.textContent = 'AI: 규칙 기반 대체 분석 (API 키 없음)'; }
+  if (S.n8nUrl) $('#n8nLink').href = `${S.n8nUrl}/workflow/KolmaInquiryAI01`;
+  const m = me();
+  $('#meAv').textContent = m.name[0]; $('#meAv').style.background = m.color;
+  $('#meWho').innerHTML = `${esc(m.name)}<br><span>${esc(m.role)}</span>`;
+  $('#mePop').innerHTML = `<div style="padding:6px 10px;font-size:12px;color:var(--ink2)">담당자 메일함 전환</div>` + STAFF.map((s) =>
+    `<a data-me="${s.id}" style="cursor:pointer"><span class="avatar" style="background:${s.color};width:28px;height:28px;font-size:12px">${s.name[0]}</span><span style="flex:1">${esc(s.name)} <span style="color:var(--ink2);font-size:12px">${esc(s.role)}</span><br><span style="color:var(--ink3);font-size:11px">${esc(s.email)}</span></span>${s.id === ui.me ? '✓' : ''}</a>`).join('');
+  document.querySelectorAll('[data-me]').forEach((a) => a.onclick = () => { ui.me = a.dataset.me; ui.folder = 'inbox'; ui.sel = null; $('#mePop').classList.remove('on'); render(); });
+  document.querySelectorAll('.live-only').forEach((el) => { if (EMBED) el.style.display = 'none'; });
+}
+
+function renderNav() {
+  const busy = ['requested', 'running'].includes(S.run.status);
+  const unreadCount = (items) => items.filter((r) => !ui.read.has(r.id)).length;
+  const fi = (f) => `<div class="fi ${ui.folder === f.id ? 'on' : ''}" data-f="${esc(f.id)}" title="${esc(f.lbl)}"><span class="ic">${f.ic}</span><span class="lbl">${esc(f.lbl)}${f.sub ? `<span style="font-weight:400;color:var(--ink3);font-size:11px"> · ${esc(f.sub)}</span>` : ''}</span><span class="cnt">${f.id === 'inbox' || f.id === 'urgent' ? (unreadCount(f.items) || '') : (f.items.length || '')}</span></div>`;
+  const notReady = S.n8nReady === false;
+  // 리셋 버튼은 로컬 개발에서만 표시(2026-12-05): 공개 서버에서 누르면 실제 수신 메일 결과까지 지워짐. 새 메일은 IMAP 트리거가 자동 분석.
+  const runBtn = ui.me === 'S01' && !EMBED && LOCAL ? `<div class="runbox"><button class="run" id="runBtn" ${busy || notReady ? 'disabled' : ''}><span class="ic">${busy || notReady ? '⏳' : '📨'}</span><span class="lbl">${busy ? '분석 중…' : notReady ? 'n8n 준비 중…' : '새 메일 받기 · AI 분석'}</span></button><small>${notReady ? 'n8n이 워크플로우를 불러오는 중입니다' : 'n8n 워크플로우가 메일을 가져와 분석합니다'}</small></div>` : '<div style="height:12px"></div>';
+  $('#nav').innerHTML = runBtn + folders().map(fi).join('') + `<div class="sec-t">라벨</div>` + labelFolders().map(fi).join('') +
+    (ui.me === 'S01' ? `<div class="sec-t">평가</div>` + fi({ id: 'eval', ic: '📊', lbl: '정답 비교', items: [] }) : '');
+  document.querySelectorAll('[data-f]').forEach((d) => d.onclick = () => { ui.folder = d.dataset.f; ui.sel = null; ui.chip = '전체'; render(); });
+  const rb = $('#runBtn'); if (rb) rb.onclick = runAnalysis;
+}
+
+function matchQ(r) {
+  const q = ui.q.trim().toLowerCase(); if (!q) return true;
+  return JSON.stringify([r.id, r.subject, r.from, r.extracted, r.summary, r.body]).toLowerCase().includes(q);
+}
+
+function rowMail(r, f) {
+  const e = r.extracted || {}; const j = r.judgement;
+  const unread = !ui.read.has(r.id) && (f.kind === 'mail' || f.kind === 'notif') && f.id !== 'sent';
+  let from = fromLabel(r); let subj = r.subject || '(제목 없음)'; let snip = r.summary ? r.summary[0] + ' — ' + r.summary[1] : (r.body || '').slice(0, 120);
+  let time = shortTime(r.receivedAt);
+  if (f.kind === 'notif') { from = f.id === 'sent' ? `받는 사람: ${r.notification.to.map((t) => t.name).join(', ')}` : 'AI 문의 분석 알림'; subj = r.notification.subject; time = new Date(r.notification.sentAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' }); }
+  if (f.kind === 'draft') { from = `<span style="color:var(--r)">임시보관</span> · ${esc(r.draft.to)}`; subj = r.draft.subject; snip = r.draft.bodyKo.split('\n').slice(3, 6).join(' '); }
+  if (f.kind === 'sent') {
+    const fwd = rv(r).type === '전달 승인' && rv(r).status === '전달 완료';
+    if (!fwd && dateSent(r)) { const s = dateRv(r).sent; from = `받는 사람: ${s.to}`; subj = s.subject; snip = s.body.split('\n').slice(3, 6).join(' '); time = new Date(dateRv(r).sentAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' }); }
+    else {
+    from = `받는 사람: ${fwd ? r.notification.to.map((t) => t.name).join(', ') : rv(r).sent.to}`;
+    subj = fwd ? r.notification.subject : rv(r).sent.subject;
+    snip = fwd ? `${rv(r).edited ? '수정 후 전달' : '승인 후 전달'} · ${r.summary[0]}` : rv(r).sent.body.split('\n').slice(3, 6).join(' ');
+    time = new Date(sentAtOf(r)).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
+    }
+  }
+  if (f.kind === 'excluded') { from = r.from.raw || r.from.email; snip = `${r.cleanse.status}: ${r.cleanse.reason}`; }
+  const tags = f.kind === 'excluded' ? `<span class="tag t-제외">${esc(r.cleanse.status)}</span>` :
+    `${sigTag(j.signal)}${ui.me === 'S01' && f.kind !== 'notif' ? rvTag(r) : ''}${e['문의유형'] ? `<span class="tag t-type">${esc(e['문의유형'])}</span>` : ''}${custTag(r)}${priTag(levelOf(r))}${ddayTag(r)}${r.language && r.language.needsTranslation ? `<span class="tag t-lang">${esc(r.language.name)}</span>` : ''}${(r.attachments || []).length ? `<span class="tag t-att">📎 ${r.attachments.length}</span>` : ''}`;
+  return `<div class="row ${ui.sel === r.id ? 'on' : ''} ${unread ? 'unread' : ''}" data-id="${r.id}">
+    <div class="sig"><span class="sd ${f.kind === 'excluded' ? '제외' : j.signal}" title="${f.kind === 'excluded' ? '제외' : j.signal}"></span></div>
+    <div class="from">${f.kind === 'draft' ? from : esc(from)}</div><div class="time">${esc(time)}</div>
+    <div class="subj">${esc(subj)}</div><div class="snip">${esc(snip)}</div><div class="tags">${tags}</div></div>`;
+}
+
+function renderList() {
+  const f = curFolder(); const L = $('#list');
+  L.classList.toggle('wide', f.kind === 'eval');
+  if (f.kind === 'eval') { L.innerHTML = evalView(); $('#reader').classList.add('hide'); bindEval(); return; }
+  $('#reader').classList.remove('hide');
+  let items = f.items.filter(matchQ);
+  const chipsOn = f.kind === 'mail' || f.kind === 'notif';
+  if (chipsOn && ui.chip !== '전체') items = items.filter((r) => ui.chip.startsWith('P:') ? priCls(levelOf(r)) === ui.chip.slice(2) : r.judgement.signal === ui.chip);
+  if (f.kind === 'draft') items = [...items].sort((a, b) => a.id.localeCompare(b.id));
+  if (f.kind === 'sent') items = [...items].sort((a, b) => String(sentAtOf(b)).localeCompare(String(sentAtOf(a))));
+  const chip = (k, t) => `<button class="chip ${ui.chip === k ? 'on' : ''}" data-chip="${k}">${t}</button>`;
+  const empty = S.results.length === 0
+    ? `<div class="empty"><div class="big">📭</div>아직 받은 메일이 없습니다.<br>${ui.me === 'S01' && !EMBED ? '영업 메일함에 새 메일이 오면<br>n8n이 자동으로 분석해 여기에 표시합니다.' : '영업 담당자 메일함에서 분석을 실행하세요.'}</div>`
+    : `<div class="empty"><div class="big">🗂</div>이 폴더에 메일이 없습니다.</div>`;
+  L.innerHTML = `<div class="bar"><span class="t">${esc(f.lbl)}</span><span class="sp"></span><span class="meta">${items.length}개${ui.q ? ` · "${esc(ui.q)}" 검색` : ''}</span>
+    ${!EMBED ? `<button class="icon-btn" id="refresh" title="새로고침" style="width:34px;height:34px">⟳</button>` : ''}</div>
+    ${chipsOn && f.items.length ? `<div class="chips">${chip('전체', '전체')}${chip('초록', '🟢 초록')}${chip('노랑', '🟡 노랑')}${chip('빨강', '🔴 빨강')}${chip('P:긴급', '⏰ 긴급')}${chip('P:확인', '📅 날짜 확인 필요')}</div>` : ''}
+    <div class="rows">${items.length ? items.map((r) => rowMail(r, f)).join('') : empty}</div>`;
+  document.querySelectorAll('[data-chip]').forEach((b) => b.onclick = () => { ui.chip = b.dataset.chip; renderList(); });
+  document.querySelectorAll('.row[data-id]').forEach((d) => d.onclick = () => openMail(d.dataset.id));
+  const rf = $('#refresh'); if (rf) rf.onclick = load;
+  if (!ui.sel && items.length && window.innerWidth > 900) ui.sel = items[0].id;
+  renderReader();
+}
+
+function openMail(id) {
+  ui.sel = id; ui.showTr = false; ui.showFields = false; ui.draftLang = 'ko'; ui.fwdEdit = null; ui.fwdPreview = null; ui.replyEdit = null;
+  ui.read.add(id); localStorage.setItem('readIds', JSON.stringify([...ui.read]));
+  history.replaceState(null, '', `#${encodeURIComponent(ui.me)}/${encodeURIComponent(ui.folder)}/${id}`);
+  renderNav(); renderList();
+}
+
+// ── 읽기 창 ──
+function aiCard(r) {
+  const e = r.extracted || {}; const j = r.judgement; const k = S.compare && S.compare.rows ? S.compare.rows.find((x) => x.id === r.id) : null;
+  const fields = ui.showFields ? `<table class="kv">${FIELDS.map((f) => { const v = e[f]; const req = REQUIRED.includes(f); const kf = k && k.fields[f];
+    return `<tr><td>${esc(f)}${req ? ' <span class="req">*</span>' : ''}</td><td><span class="${req && isMiss(v) ? 'miss' : ''}">${esc(v) || '<span style="color:var(--ink3)">-</span>'}</span>${kf ? `<div class="exp">정답표: ${esc(kf.expected) || '-'} ${kf.result === '일치' ? '<span class="ok">✓</span>' : '<span class="ng">✗</span>'}</div>` : ''}</td></tr>`; }).join('')}</table>` : '';
+  return `<div class="ai"><div class="h">✨ AI 요약<span class="sp"></span>${sigTag(j.signal)} ${priTag(levelOf(r))} ${ddayTag(r)}</div>
+    <ol>${r.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+    <div class="why">
+      <div class="wr"><span class="wl">판정</span><span class="wv"><span class="wtag t-${j.signal}">● ${esc(j.signal)}</span>${esc(j.reasons.join(' / '))}</span></div>
+      <div class="wr"><span class="wl">우선순위</span><span class="wv">${esc(basisOf(r))}</span></div>
+      ${r.customer ? `<div class="wr"><span class="wl">고객 구분</span><span class="wv"><span class="wtag t-cust ${custCls(r.customer.status)}">${esc(r.customer.status)}</span>${esc(r.customer.basis)}</span></div>` : ''}
+      ${(j.checks || []).length ? `<div class="wr sub"><span class="wl">AI 값 검증</span><span class="wv">${esc(j.checks.join(' / '))}</span></div>` : ''}
+      ${r.analysisMeta && r.analysisMeta.error ? `<div class="wr"><span class="wl">AI 오류</span><span class="wv ng">${esc(r.analysisMeta.error)}</span></div>` : ''}
+    </div>
+    <div style="margin-top:6px"><button class="lnk" id="tglFields">${ui.showFields ? '▲ 추출값 접기' : '▼ 추출값 15개 보기'}</button></div>${fields}</div>`;
+}
+
+function attCards(r) {
+  const res = (r.attachmentScan && r.attachmentScan.results) || [];
+  const cards = (r.attachments || []).map((a, i) => {
+    const s = res[i] || {}; const bad = s.status && s.status !== '정상';
+    const href = EMBED ? '' : `href="/api/attachment/${encodeURIComponent(a.storedFile)}" target="_blank"`;
+    const icon = { pdf: '📕', xlsx: '📗', docx: '📘', zip: '🗜', jpg: '🖼', jpeg: '🖼', png: '🖼' }[a.ext] || '📄';
+    const pv = a.hasImage && !EMBED && !bad ? `<img src="/api/attachment/${encodeURIComponent(a.storedFile)}" alt="">` : (bad ? '🔒' : icon);
+    return `<a class="att ${bad ? 'bad' : ''}" ${href}><div class="pv">${pv}</div><div class="nm" title="${esc(a.name)}">${esc(a.name)}</div>
+      <div class="st">${bad ? `<span class="ng">${esc(s.status)} · ${esc(s.issue)}</span>` : `<span class="ok">정상</span> <span style="color:var(--ink3)">${(a.size / 1024).toFixed(0)}KB</span>`}</div></a>`;
+  }).join('');
+  const miss = r.attachmentScan && r.attachmentScan.mentionedButMissing ? `<div class="missing-att">⚠ 본문에서 첨부파일을 언급했지만 실제로 첨부된 파일이 없습니다.</div>` : '';
+  return (cards ? `<div class="atts">${cards}</div>` : '') + miss;
+}
+
+// 원문(왼쪽)·번역(오른쪽) 나란히. 문장 짝(segments)의 원문 위치(start·end)로 왼쪽 원문을 쪼개 같은 data-i를 붙인다.
+// 원문 위치를 못 찾은 문장(start<0)은 번역 칸에만 점선 밑줄로 남는다. segments가 없는 예전 결과는 번역 body를 통째로 보여 준다.
+function bilingual(r, tr) {
+  const body = r.body || '';
+  const segs = Array.isArray(tr.segments) ? tr.segments : [];
+  let left = ''; let cur = 0;
+  segs.forEach((s, i) => {
+    if (!(s.start >= cur)) return;
+    left += `${esc(body.slice(cur, s.start))}<span class="sg" data-i="${i}">${esc(body.slice(s.start, s.end))}</span>`;
+    cur = s.end;
+  });
+  left += esc(body.slice(cur)) || (segs.length ? '' : esc(body || '(본문 없음)'));
+  const right = segs.length
+    ? segs.map((s, i) => `<span class="sg${s.start >= 0 ? '' : ' na'}" data-i="${i}"${s.start >= 0 ? '' : ' title="원문에서 대응 문장을 찾지 못함"'}>${esc(s.ko)}</span>${esc(s.sep ?? ' ')}`).join('')
+    : esc(tr.body || '');
+  const lost = segs.filter((s) => !(s.start >= 0)).length;
+  const note = segs.length
+    ? `문장에 마우스를 올리면 원문과 번역의 대응 문장이 함께 표시됩니다.${lost ? ` 원문 위치를 찾지 못한 ${lost}문장은 점선으로 표시했습니다.` : ''}`
+    : '이 결과는 문장 단위 대응 정보가 없습니다 — 분석을 다시 실행하면 문장별로 연결됩니다.';
+  return `<div class="bi">
+      <div class="col"><span class="lbl">원문 · ${esc(r.language.name)}</span>${r.subject ? `<span class="subj">${esc(r.subject)}</span>` : ''}${left}</div>
+      <div class="col ko"><span class="lbl">한국어 번역 · AI</span>${tr.subject ? `<span class="subj">${esc(tr.subject)}</span>` : ''}${right}</div>
+    </div><div class="bi-note">${note}</div>`;
+}
+
+function originalBlock(r, opts = {}) {
+  const tr = r.analysis && r.analysis.translation_ko; const has = tr && (tr.body || tr.subject || (tr.segments || []).length);
+  const foreign = r.language && r.language.needsTranslation;
+  const trbar = foreign ? `<div class="trbar">🌐 <span>이 메일은 <b>${esc(r.language.name)}</b>로 작성되었습니다.</span><span style="flex:1"></span>
+    <button id="trBtn" ${has ? '' : 'disabled'}>${ui.showTr ? '원문만 보기' : '원문·번역 나란히 보기'}</button>${has ? '' : `<span style="font-size:11px">(${esc((r.analysisMeta && r.analysisMeta.engine === 'OpenAI' ? 'AI가 번역을 돌려주지 않았습니다 — 분석을 다시 실행하세요' : '번역은 OpenAI 분석 모드에서 제공됩니다'))})</span>`}</div>` : '';
+  const av = `<span class="avatar" style="background:${colorOf(r.from.email)}">${esc(initial(r.from.name || r.from.email))}</span>`;
+  return `<div class="hd">${av}<div class="who"><b>${esc(r.from.name || r.from.email)}</b> <span class="em">&lt;${esc(r.from.email)}&gt;</span>
+      <div class="to">받는 사람: ${esc(r.to.raw || r.to.email)}${(r.declaredAttachments || []).length ? ` · 첨부 ${r.declaredAttachments.length}개` : ''}</div></div>
+    <div class="dt">${esc(r.receivedAt)} (KST)${r.originalTz && r.originalTz !== 'UTC+09:00' ? `<br><span style="color:var(--ink3)">현지 ${esc(r.dateRaw.replace(/^\S+\s+\(.\)\s*/, ''))}</span>` : ''}</div></div>
+    ${trbar}
+    ${ui.showTr && has ? bilingual(r, tr) : `<div class="body">${esc(r.body || '(본문 없음)')}</div>`}
+    ${opts.noAtt ? '' : attCards(r)}`;
+}
+
+// 🟡🔴 고객 회신: 초록과 같은 방식 — 승인 대기 → [승인·전송] (AI 초안 그대로) 또는 [수정 후 전송]
+// t = 'main' (노랑·빨강 고객 회신) | 'date' (초록의 희망 일정 확인 회신). 버튼 id는 t별로 접미사(D)를 붙인다.
+const sx = (t) => (t === 'date' ? 'D' : '');
+function replyBox(r, t = 'main') {
+  const pending = t === 'date' ? pendingDate(r) : pendingReply(r);
+  if (!pending) return sentReplyBox(r, t);
+  const d = t === 'date' ? r.dateDraft : r.draft; const lang = ui.draftLang; const s = sx(t);
+  const seg = d.bodyCustomer ? `<span class="seg"><button data-dl="ko" class="${lang === 'ko' ? 'on' : ''}">한국어</button><button data-dl="en" class="${lang === 'en' ? 'on' : ''}">참고: 영문</button></span>` : '';
+  const original = lang === 'en' && d.bodyCustomer ? d.bodyCustomer : d.bodyKo;
+  const isDateAsk = t === 'date' || d.kind === '희망 일정 확인 요청';
+  const icon = isDateAsk ? '📅' : r.judgement.signal === '빨강' ? '🔴' : '🟡';
+  const title = isDateAsk ? '고객 회신 승인 대기 · 희망 일정 확인' : '고객 회신 승인 대기';
+  if (ui.replyEdit !== `${r.id}:${t}`) {
+    return `<div class="approve"><div class="ah">${icon} <b>${title}</b> <span style="color:var(--ink2)">· AI 작성 (${esc(d.kind)})</span><span class="sp"></span>${seg}</div>
+      <div class="rf">받는 사람 <b>${esc(d.to)}</b> <span style="color:var(--ink3)">(고객)</span></div><div class="rf">제목 <b>${esc(d.subject)}</b></div>
+      <div class="preview">${esc(original)}</div>
+      <div class="rb"><button class="btn pri" id="rpApprove${s}">승인·전송</button><button class="btn" id="rpEdit${s}">수정 후 전송</button><span style="flex:1"></span>
+      <span style="font-size:12px;color:var(--ink3)">승인 전에는 고객에게 보내지지 않습니다 (자동 발송 없음) · 프로토타입은 실제 발송 없음</span></div></div>`;
+  }
+  const key = `${r.id}:${t}:${lang}`; const text = ui.edits[key] ?? original;
+  const subj = ui.edits[`${r.id}:${t}:subj`] ?? d.subject;
+  const edited = ui.edits[key] != null || ui.edits[`${r.id}:${t}:subj`] != null;
+  return `<div class="reply"><div class="rh">✏️ <b>수정 후 전송</b> <span style="color:var(--ink2)">· 고객 회신${t === 'date' ? ' (희망 일정 확인)' : ''}</span><span class="sp"></span>${seg}</div>
+    <div class="rf">받는 사람 <b>${esc(d.to)}</b> <span style="color:var(--ink3)">(고객)</span></div>
+    <div class="rf">제목 <input id="draftSubj${s}" value="${esc(subj)}"></div>
+    <textarea id="draftText${s}">${esc(text)}</textarea>
+    <div class="rb"><button class="btn pri" id="rpSendEdited${s}">수정본 전송</button><button class="btn" id="rpCancel${s}">취소</button><button class="btn" id="copyDraft${s}">복사</button>${edited ? `<button class="btn" id="resetDraft${s}">AI 초안으로 되돌리기</button>` : ''}</div></div>`;
+}
+function sentReplyBox(r, t = 'main') {
+  const v = t === 'date' ? dateRv(r) : rv(r);
+  const s = v && v.sent; if (!s) return '';
+  return `<div class="reply done"><div class="rh">📤 <b>고객 회신 발송 완료${t === 'date' ? ' · 희망 일정 확인' : ''}</b> <span style="color:var(--ink2)">· ${new Date(v.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · ${s.edited ? '영업 담당자 수정본' : 'AI 초안 그대로'}${s.lang === 'en' ? ' · 영문' : ''}</span></div>
+    <div class="rf">받는 사람 <b>${esc(s.to)}</b></div><div class="rf">제목 <b>${esc(s.subject)}</b></div>
+    <div class="body" style="margin:10px 0 0">${esc(s.body)}</div>
+    <div class="rb"><span style="font-size:12px;color:var(--ink3)">${esc(s.delivery || '')}</span></div></div>`;
+}
+// 🟢 담당자 전달: 승인 대기 → [승인·전달] 또는 [수정 후 전달]. 자동 전달 없음.
+function approvalBox(r) {
+  const n = r.notification; const v = rv(r);
+  const who = `<b>${esc(n.to.map((t) => `${t.name}(${t.role})`).join(', '))}</b>${n.cc.length ? ` · 참조 ${esc(n.cc.map((t) => t.name).join(', '))}` : ''}`;
+  if (!pendingApproval(r)) {
+    return `<div class="fwd">✅ ${n.sentAt ? new Date(n.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' ' : ''}${v.edited ? '수정 후' : '승인 후'} ${who}에게 전달했습니다.<span class="sp"></span><button class="lnk" id="goSent">보낸편지함 보기 →</button></div>`;
+  }
+  if (ui.fwdEdit === r.id) {
+    const subj = ui.edits[`fwd:${r.id}:subj`] ?? n.subject;
+    const body = ui.edits[`fwd:${r.id}`] ?? (r.draft && r.draft.bodyKo) ?? r.summary.join('\n');
+    return `<div class="reply"><div class="rh">✏️ <b>수정 후 전달</b> <span style="color:var(--ink2)">· 받는 사람 ${who}</span></div>
+      <div class="rf">제목 <input id="fwdSubj" value="${esc(subj)}"></div>
+      <textarea id="fwdText">${esc(body)}</textarea>
+      <div class="rb"><button class="btn pri" id="fwdSendEdited">수정본 전달</button><button class="btn" id="fwdCancel">취소</button><span style="flex:1"></span>
+      <span style="font-size:12px;color:var(--ink3)">고객 메일 원문은 자동으로 아래에 붙습니다</span></div></div>`;
+  }
+  return `<div class="approve"><div class="ah">🟢 <b>담당자 전달 승인 대기</b><span class="sp"></span><span style="font-size:12px;color:var(--ink2)">승인 전에는 전달되지 않습니다 (자동 전달 없음)</span></div>
+    <div class="rf">받는 사람 ${who}</div><div class="rf">제목 <b>${esc(n.subject)}</b></div>
+    <div class="rb"><button class="btn pri" id="fwdApprove">승인·전달</button><button class="btn" id="fwdEdit">수정 후 전달</button><button class="btn" id="fwdPreview">${ui.fwdPreview === r.id ? '미리보기 닫기' : '전달 메일 미리보기'}</button></div>
+    ${ui.fwdPreview === r.id ? '<iframe class="mail" id="fwdFrame" sandbox="allow-same-origin allow-popups" style="min-height:400px;margin-top:10px;border:1px solid var(--line);border-radius:8px"></iframe>' : ''}</div>`;
+}
+
+// 승인·발송 요청 (목업 HTML에서는 서버 없이 화면 안에서만 처리)
+async function reviewAction(path, payload, okMsg) {
+  let updated;
+  if (EMBED) {
+    const r = S.results.find((x) => x.id === payload.id); const now = new Date().toISOString();
+    if (path.endsWith('forward')) {
+      r.notification.sentAt = now; if (payload.body) { r.notification.subject = payload.subject; r.notification.html = `<div style="white-space:pre-wrap;font-family:sans-serif">${esc(payload.body)}</div>`; }
+      r.review = { ...rv(r), status: '전달 완료', decidedAt: now, edited: !!payload.body };
+    } else {
+      const isDate = payload.target === 'date'; const d = isDate ? r.dateDraft : r.draft;
+      const done = { ...(isDate ? dateRv(r) : rv(r)), status: '발송 완료', sentAt: now, sent: { to: d.to, subject: payload.subject || d.subject, body: payload.body || (payload.lang === 'en' && d.bodyCustomer ? d.bodyCustomer : d.bodyKo), lang: payload.lang, edited: !!payload.body, delivery: '목업 — 실제 발송 없음' } };
+      r.review = isDate ? { ...rv(r), dateReply: done } : done;
+    }
+    updated = r;
+  } else {
+    const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { toast('⚠ ' + esc(j.error || '처리하지 못했습니다.'), { err: true, close: true }); return; }
+    updated = j.result; S.results = S.results.map((x) => (x.id === updated.id ? updated : x));
+  }
+  ui.fwdEdit = null; ui.fwdPreview = null; ui.replyEdit = null;
+  Object.keys(ui.edits).filter((k) => k.startsWith(payload.id + ':') || k.startsWith(`fwd:${payload.id}`)).forEach((k) => delete ui.edits[k]);
+  toast(okMsg);
+  if (!curFolder().items.some((x) => x.id === ui.sel)) ui.sel = null; // 승인 대기에서 처리한 메일은 목록에서 빠진다
+  renderNav(); renderList();
+}
+
+function renderReader() {
+  const R = $('#reader'); const f = curFolder();
+  if (f.kind === 'eval') return;
+  const r = S.results.find((x) => x.id === ui.sel);
+  if (!r) { R.innerHTML = `<div class="empty" style="margin:auto"><div class="big">✉️</div>메일을 선택하세요.</div>`; return; }
+  let html = '';
+  if (f.kind === 'excluded') {
+    html = `<h1>${esc(r.subject || '(제목 없음)')} <span class="tag t-제외">${esc(r.cleanse.status)}</span></h1>
+      <div class="note">1차 정제에서 제외되어 AI 분석·알림 대상이 아닙니다. 사유: <b>${esc(r.cleanse.reason)}</b>${r.note ? `<br>테스트 의도: ${esc(r.note)}` : ''}</div>${originalBlock(r)}`;
+  } else if (f.kind === 'notif') {
+    const n = r.notification;
+    html = `<h1>${esc(n.subject)}</h1><div class="hd"><span class="avatar" style="background:linear-gradient(135deg,#3451d1,#19a3a3)">AI</span><div class="who"><b>${esc(n.from)}</b>
+      <div class="to">받는 사람: ${n.to.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}${n.cc.length ? ` · 참조: ${n.cc.map((t) => esc(t.name)).join(', ')}` : ''}</div></div>
+      <div class="dt">${new Date(n.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}<br><span style="color:var(--ink3)">발송 시뮬레이션</span></div></div>
+      <iframe class="mail" id="nFrame" sandbox="allow-same-origin allow-popups"></iframe>`;
+  } else if (f.kind === 'draft') {
+    html = `<h1>${esc(r.draft.subject)} <span class="tag t-${r.judgement.signal}">임시보관 · ${esc(r.draft.kind)}</span></h1>${replyBox(r)}
+      <div style="margin:28px 0 8px;font-size:13px;font-weight:700;color:var(--ink2)">원본 메일</div>${originalBlock(r)}`;
+  } else if (f.kind === 'sent') {
+    if (rv(r).type === '전달 승인') {
+      const n = r.notification;
+      html = `<h1>${esc(n.subject)} ${rvTag(r)}</h1><div class="hd"><span class="avatar" style="background:#3451d1">김</span><div class="who"><b>김지훈 (영업 담당자)</b> 승인 · ${esc(n.from)}
+        <div class="to">받는 사람: ${n.to.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}${n.cc.length ? ` · 참조: ${n.cc.map((t) => esc(t.name)).join(', ')}` : ''}</div></div>
+        <div class="dt">${new Date(n.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}<br><span style="color:var(--ink3)">${rv(r).edited ? '수정 후 전달' : '승인 후 전달'} · 발송 시뮬레이션</span></div></div>
+        <iframe class="mail" id="nFrame" sandbox="allow-same-origin allow-popups"></iframe>${sentReplyBox(r, 'date')}`;
+      if (rv(r).status !== '전달 완료') html = `<h1>${esc(dateRv(r).sent.subject)}</h1>${sentReplyBox(r, 'date')}<div style="margin:28px 0 8px;font-size:13px;font-weight:700;color:var(--ink2)">원본 메일</div>${originalBlock(r)}${approvalBox(r)}`;
+    } else {
+      html = `<h1>${esc(rv(r).sent.subject)} ${rvTag(r)}</h1>${sentReplyBox(r)}<div style="margin:28px 0 8px;font-size:13px;font-weight:700;color:var(--ink2)">원본 메일</div>${originalBlock(r)}`;
+    }
+  } else {
+    const e = r.extracted || {}; const j = r.judgement;
+    // 담당자 전달(초록·물을 항목 없는 노랑) = 전달 승인, 그 밖(고객 회신·희망 일정 확인 회신) = 고객 회신 승인
+    const tail = ui.me !== 'S01' ? '' : rv(r).type === '전달 승인'
+      ? (r.dateDraft ? replyBox(r, 'date') : '') + approvalBox(r)
+      : replyBox(r);
+    const notifTop = ui.me !== 'S01' ? `<div class="note" style="background:#eef6ff;border-color:#cfe0fb">📨 AI 문의 분석 알림으로 받은 메일입니다. 아래는 고객이 보낸 원문입니다.</div>` : '';
+    html = `<h1>${esc(r.subject || '(제목 없음)')}<span class="tag t-type">${esc(e['문의유형'] || '')}</span>${r.language && r.language.needsTranslation ? `<span class="tag t-lang">${esc(r.language.name)}</span>` : ''}</h1>
+      ${notifTop}${aiCard(r)}${originalBlock(r)}${tail}`;
+  }
+  R.innerHTML = `<div class="bar"><button class="icon-btn" id="backBtn" title="목록" style="width:34px;height:34px">←</button><span class="meta">${esc(r.id)} · ${esc(r.file || '')}</span><span class="sp"></span>
+    <button class="icon-btn" id="prevBtn" title="이전 (k)" style="width:34px;height:34px">‹</button><button class="icon-btn" id="nextBtn" title="다음 (j)" style="width:34px;height:34px">›</button></div><div class="rd">${html}</div>`;
+  const fr = $('#nFrame');
+  for (const fr of [$('#nFrame'), $('#fwdFrame')].filter(Boolean)) { fr.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><body style="margin:0 0 30px">${r.notification.html}</body>`; fr.onload = () => { try { fr.style.height = (fr.contentDocument.body.scrollHeight + 40) + 'px'; } catch (e) {} }; }
+  bindReader(r);
+}
+
+function bindReader(r) {
+  const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  on('#tglFields', () => { ui.showFields = !ui.showFields; renderReader(); });
+  on('#trBtn', () => { ui.showTr = !ui.showTr; renderReader(); });
+  on('#goSent', () => { ui.folder = 'sent'; renderNav(); renderList(); });
+  on('#backBtn', () => { ui.sel = null; renderList(); });
+  on('#prevBtn', () => step(-1)); on('#nextBtn', () => step(1));
+  document.querySelectorAll('[data-dl]').forEach((b) => b.onclick = () => { ui.draftLang = b.dataset.dl; renderReader(); });
+  // 고객 회신 (노랑·빨강 = main, 초록의 희망 일정 확인 = date): 승인·전송 / 수정 후 전송
+  for (const t of ['main', 'date']) {
+    const d = t === 'date' ? r.dateDraft : r.draft; if (!d) continue;
+    const s = sx(t); const custTo = d.to; const extra = t === 'date' ? { target: 'date' } : {};
+    on(`#rpApprove${s}`, () => {
+      if (!confirm(`AI 초안 그대로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${d.subject}\n\n(프로토타입: 실제 메일은 발송되지 않고 보낸편지함에 기록됩니다)`)) return;
+      reviewAction('/api/review/reply', { id: r.id, lang: ui.draftLang, ...extra }, `📤 ${esc(custTo)}에게 회신을 보냈습니다. (보낸편지함)`);
+    });
+    on(`#rpEdit${s}`, () => { ui.replyEdit = `${r.id}:${t}`; renderReader(); });
+    on(`#rpCancel${s}`, () => { ui.replyEdit = null; renderReader(); });
+    const ta = $(`#draftText${s}`);
+    if (ta) {
+      const key = `${r.id}:${t}:${ui.draftLang}`; const skey = `${r.id}:${t}:subj`;
+      ta.oninput = () => { ui.edits[key] = ta.value; };
+      const sj = $(`#draftSubj${s}`); if (sj) sj.oninput = () => { ui.edits[skey] = sj.value; };
+      on(`#copyDraft${s}`, () => navigator.clipboard.writeText(ta.value).then(() => toast('초안을 클립보드에 복사했습니다.')));
+      on(`#resetDraft${s}`, () => { delete ui.edits[key]; delete ui.edits[skey]; renderReader(); });
+      on(`#rpSendEdited${s}`, () => {
+        if (!ta.value.trim()) return toast('⚠ 본문이 비어 있습니다.', { err: true });
+        if (!confirm(`수정한 내용으로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${sj.value}\n\n(프로토타입: 실제 메일은 발송되지 않고 보낸편지함에 기록됩니다)`)) return;
+        reviewAction('/api/review/reply', { id: r.id, subject: sj.value, body: ta.value, lang: ui.draftLang, ...extra }, `📤 수정본을 ${esc(custTo)}에게 보냈습니다. (보낸편지함)`);
+      });
+    }
+  }
+  // 초록 승인·전달
+  const names = r.notification ? r.notification.to.map((t) => t.name).join(', ') : '';
+  on('#fwdApprove', () => { if (confirm(`${names}에게 요약 메일을 전달합니다.`)) reviewAction('/api/review/forward', { id: r.id }, `✅ ${esc(names)}에게 전달했습니다.`); });
+  on('#fwdEdit', () => { ui.fwdEdit = r.id; ui.fwdPreview = null; renderReader(); });
+  on('#fwdPreview', () => { ui.fwdPreview = ui.fwdPreview === r.id ? null : r.id; renderReader(); });
+  on('#fwdCancel', () => { ui.fwdEdit = null; renderReader(); });
+  const ft = $('#fwdText');
+  if (ft) {
+    const fs = $('#fwdSubj');
+    ft.oninput = () => { ui.edits[`fwd:${r.id}`] = ft.value; };
+    fs.oninput = () => { ui.edits[`fwd:${r.id}:subj`] = fs.value; };
+    on('#fwdSendEdited', () => {
+      if (!ft.value.trim()) return toast('⚠ 본문이 비어 있습니다.', { err: true });
+      if (confirm(`수정한 내용으로 ${names}에게 전달합니다.`)) reviewAction('/api/review/forward', { id: r.id, subject: fs.value, body: ft.value }, `✅ 수정본을 ${esc(names)}에게 전달했습니다.`);
+    });
+  }
+}
+
+function visibleIds() { return [...document.querySelectorAll('.row[data-id]')].map((d) => d.dataset.id); }
+function step(d) { const ids = visibleIds(); const i = ids.indexOf(ui.sel); const n = ids[i + d]; if (n) openMail(n); }
+document.addEventListener('keydown', (e) => {
+  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (e.key === 'j' || e.key === 'ArrowDown') { step(1); e.preventDefault(); }
+  if (e.key === 'k' || e.key === 'ArrowUp') { step(-1); e.preventDefault(); }
+  if (e.key === '/') { $('#q').focus(); e.preventDefault(); }
+});
+
+// ── 평가(정답 비교) ──
+function evalView() {
+  const c = S.compare; const A = analyzed();
+  const head = `<div class="bar"><span class="t">평가 · 정답표 비교</span><span class="sp"></span>${!EMBED ? '<a class="btn" href="/api/export.xlsx">⬇ 결과 xlsx</a>' : ''}</div>`;
+  if (!c || !c.rows || !c.rows.length) return head + `<div class="empty"><div class="big">📊</div>분석을 실행하면 dataset_answer_key.xlsx와 비교 결과가 표시됩니다.</div>`;
+  const cnt = (s) => A.filter((r) => r.judgement.signal === s).length;
+  const mark = (ok) => ok ? '<span class="ok">O</span>' : '<span class="ng">X</span>';
+  const first = A[0];
+  return head + `<div class="rd" style="padding-top:14px">
+    <div class="kpis"><div class="kpi"><div class="k">분석 메일</div><div class="v">${A.length}</div><div class="d">정제 제외 ${excluded().length}건</div></div>
+    <div class="kpi"><div class="k">🟢 / 🟡 / 🔴</div><div class="v">${cnt('초록')} / ${cnt('노랑')} / ${cnt('빨강')}</div><div class="d">초록·노랑·빨강</div></div>
+    <div class="kpi"><div class="k">신호등 일치</div><div class="v">${c.signalOk}/${c.total}</div><div class="d">${(c.signalRate * 100).toFixed(0)}%</div></div>
+    <div class="kpi"><div class="k">필수값 7개 일치</div><div class="v">${c.fieldOk}/${c.fieldTotal}</div><div class="d">${(c.fieldRate * 100).toFixed(1)}%</div></div>
+    <div class="kpi"><div class="k">분석 엔진</div><div class="v" style="font-size:14px;margin-top:6px">${esc(first ? first.analysisMeta.engine : '-')}</div><div class="d">${esc(first ? first.analysisMeta.model : '')}</div></div></div>
+    ${first && /규칙/.test(first.analysisMeta.engine) ? '<div class="note">규칙 기반 대체 분석은 이 데이터셋을 보며 다듬은 규칙이라 일치율이 실제 성능보다 높게 나옵니다. 성능 평가는 OpenAI 모드 결과로 하세요.</div>' : ''}
+    <table class="grid"><thead><tr><th>ID</th><th>결과</th><th>정답</th><th>일치</th><th>정답 판정 사유</th>${REQUIRED.map((f) => `<th>${f}</th>`).join('')}</tr></thead><tbody>
+    ${c.rows.map((x) => `<tr class="click" data-goto="${x.id}"><td><b>${x.id}</b></td><td>${sigTag(x.signalGot)}</td><td>${sigTag(x.signalExpected)}</td><td>${mark(x.signalMatch)}</td><td>${esc(x.reasonExpected)}</td>
+    ${REQUIRED.map((f) => { const v = x.fields[f]; return `<td title="결과: ${esc(v.got)}&#10;정답: ${esc(v.expected)}">${mark(v.result === '일치')}${v.result !== '일치' ? `<div style="color:var(--ink2)">${esc(v.got)}<br>→ ${esc(v.expected)}</div>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function bindEval() { document.querySelectorAll('[data-goto]').forEach((tr) => tr.onclick = () => { ui.folder = 'inbox'; openMail(tr.dataset.goto); }); }
+
+// ── 실행 · 상태 ──
+let toastTimer = null;
+function toast(msg, opt = {}) {
+  const s = $('#snack'); s.className = 'snack on' + (opt.err ? ' err' : '');
+  s.innerHTML = `${opt.spin ? '<div class="spin"></div>' : ''}<span>${msg}</span>${opt.close ? '<button onclick="this.parentNode.classList.remove(\'on\')">닫기</button>' : ''}`;
+  clearTimeout(toastTimer); if (!opt.sticky) toastTimer = setTimeout(() => s.classList.remove('on'), 4000);
+}
+let lastStatus = null;
+function renderStatus() {
+  const r = S.run;
+  if (r.status === 'requested') toast('n8n 워크플로우를 호출하는 중…', { spin: true, sticky: true });
+  else if (r.status === 'running') toast(`n8n 실행 중 · 수신 ${r.received ?? '-'}건 · 처리 ${S.results.length}건 — AI 분석은 1~3분 걸릴 수 있습니다.`, { spin: true, sticky: true });
+  else if (r.status === 'error' && lastStatus !== 'error') toast('⚠ ' + esc(r.error), { err: true, sticky: true, close: true });
+  else if (r.status === 'done' && ['running', 'requested'].includes(lastStatus)) {
+    const sg = r.signals || {};
+    toast(`✅ 분석 완료 · 🟢 ${sg['초록'] || 0} · 🟡 ${sg['노랑'] || 0} · 🔴 ${sg['빨강'] || 0} — 영업 승인 대기 ${analyzed().filter((r) => pendingApproval(r) || pendingReply(r) || pendingDate(r)).length}건 (담당자 전달 ${analyzed().filter(pendingApproval).length} · 고객 회신 ${analyzed().filter((r) => pendingReply(r) || pendingDate(r)).length})`, { close: true });
+  } else if (!['running', 'requested'].includes(r.status) && ['running', 'requested'].includes(lastStatus)) $('#snack').classList.remove('on');
+  lastStatus = r.status;
+}
+async function runAnalysis() {
+  ui.sel = null; ui.read = new Set(); localStorage.setItem('readIds', '[]');
+  S = { ...S, run: { status: 'requested' }, results: [], compare: null }; render();
+  const r = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ noise: $('#noise').checked }) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); S.run = { status: 'error', error: e.error || '실행 실패' }; render(); }
+  load();
+}
+
+// 다시 그려도 목록·읽기 창·폴더의 스크롤 위치를 유지한다 (같은 메일을 보고 있을 때)
+function render() {
+  const keep = ['#nav', '.rows', '.rd'].map((s) => [s, ($(s) || {}).scrollTop || 0]); const sel = ui.sel; const folder = ui.folder; const meId = ui.me;
+  renderTop(); renderNav(); renderList(); renderStatus();
+  const same = folder === ui.folder && meId === ui.me;
+  keep.forEach(([s, y]) => { const el = $(s); if (el && (s === '#nav' || same) && (s !== '.rd' || ui.sel === sel)) el.scrollTop = y; });
+}
+
+// ── 이벤트 ──
+$('#navToggle').onclick = () => $('#nav').classList.toggle('mini');
+$('#q').oninput = (e) => { ui.q = e.target.value; $('#qClear').style.display = ui.q ? '' : 'none'; renderList(); };
+$('#qClear').onclick = () => { ui.q = ''; $('#q').value = ''; $('#qClear').style.display = 'none'; renderList(); };
+$('#setBtn').onclick = (e) => { e.stopPropagation(); $('#setPop').classList.toggle('on'); $('#mePop').classList.remove('on'); };
+$('#meBtn').onclick = (e) => { e.stopPropagation(); $('#mePop').classList.toggle('on'); $('#setPop').classList.remove('on'); };
+document.addEventListener('click', (e) => { if (!e.target.closest('.pop')) { $('#setPop').classList.remove('on'); $('#mePop').classList.remove('on'); } });
+
+// URL 해시: #S01/inbox/F05 · #S02/inbox · #S01/eval
+(function applyHash() {
+  const [m, f, id] = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (STAFF.some((s) => s.id === m)) ui.me = m;
+  if (f) ui.folder = f;
+  if (id) ui.sel = id;
+})();
+listen();
+load();
+</script>
+</body>
+</html>

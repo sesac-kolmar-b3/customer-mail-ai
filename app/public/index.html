@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>고객 문의 자동 분석 대시보드</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #fff; --line: #e3e6ea; --ink: #1f2328; --ink2: #59636e; --ink3: #8b949e;
+    --accent: #1a5fd0; --accent-bg: #e8f0fe;
+    --g: #1e7f3c; --g-bg: #e6f4ea; --y: #9a5b00; --y-bg: #fef4d9; --r: #c22a22; --r-bg: #fce8e6; --x: #5f6368; --x-bg: #eef0f2;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif; background: var(--bg); color: var(--ink); font-size: 14px; }
+  button, select, input { font: inherit; }
+  header { background: var(--surface); border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: center; gap: 16px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--ink2); font-size: 12px; margin-top: 2px; }
+  header .spacer { flex: 1; }
+  [hidden] { display: none !important; }
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 14px; cursor: pointer; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn:hover { background: #f0f2f4; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #154fb0; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.sm { padding: 4px 10px; font-size: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .sig-초록 { background: var(--g-bg); color: var(--g); } .sig-노랑 { background: var(--y-bg); color: var(--y); } .sig-빨강 { background: var(--r-bg); color: var(--r); } .sig-제외 { background: var(--x-bg); color: var(--x); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: currentColor; }
+  .pri { border: 1px solid currentColor; background: transparent; }
+  .pri-긴급 { color: var(--r); } .pri-보통 { color: var(--y); } .pri-여유 { color: var(--g); } .pri-확인 { color: var(--ink2); }
+  .engine { background: var(--accent-bg); color: var(--accent); }
+  .engine.mock { background: #fff3e0; color: #a14b00; }
+  main { padding: 20px 24px 60px; max-width: 1500px; margin: 0 auto; }
+  .status { display: flex; align-items: center; gap: 10px; color: var(--ink2); font-size: 13px; margin-bottom: 14px; min-height: 22px; }
+  .status.err { color: var(--r); font-weight: 600; }
+  .spin { width: 14px; height: 14px; border: 2px solid var(--accent-bg); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .flow { display: flex; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 8px; margin-bottom: 16px; overflow-x: auto; }
+  .flow .st { flex: 1; min-width: 118px; text-align: center; position: relative; padding: 0 6px; }
+  .flow .st:not(:last-child)::after { content: '→'; position: absolute; right: -6px; top: 8px; color: var(--ink3); }
+  .flow .st b { display: block; font-size: 13px; }
+  .flow .st span { font-size: 11px; color: var(--ink2); }
+  .flow .st.on b { color: var(--accent); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .tile .k { font-size: 12px; color: var(--ink2); display: flex; align-items: center; gap: 6px; }
+  .tile .v { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .d { font-size: 11px; color: var(--ink3); margin-top: 2px; }
+  .tile.g .k .dot { color: var(--g); } .tile.y .k .dot { color: var(--y); } .tile.r .k .dot { color: var(--r); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+  .tab { padding: 9px 14px; border: none; background: none; cursor: pointer; color: var(--ink2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab .n { background: var(--x-bg); color: var(--ink2); border-radius: 999px; padding: 0 7px; font-size: 11px; margin-left: 4px; }
+  .filters { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .filters .f { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 13px; }
+  .filters .f.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+  .filters input, .filters select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; background: var(--surface); }
+  table.list { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  table.list th { text-align: left; font-size: 12px; color: var(--ink2); font-weight: 600; background: #fafbfc; padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.list td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.list tr:last-child td { border-bottom: none; }
+  table.list tbody tr.click { cursor: pointer; }
+  table.list tbody tr.click:hover td { background: #f7f9fc; }
+  table.list tr.sel td { background: var(--accent-bg) !important; }
+  .muted { color: var(--ink3); } .small { font-size: 12px; } .nowrap { white-space: nowrap; }
+  .sum1 { font-weight: 600; } .sum2 { color: var(--ink2); font-size: 12px; margin-top: 2px; }
+  .miss { color: var(--r); font-weight: 600; }
+  .empty { text-align: center; padding: 50px 20px; color: var(--ink2); background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); }
+  /* 상세 패널 */
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 96vw); background: var(--surface); box-shadow: -8px 0 30px rgba(0,0,0,.12); transform: translateX(105%); transition: transform .2s; z-index: 20; display: flex; flex-direction: column; }
+  .drawer.open { transform: none; }
+  .drawer .dh { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .drawer .dh h2 { margin: 6px 0 4px; font-size: 17px; }
+  .drawer .db { padding: 16px 20px 40px; overflow-y: auto; flex: 1; }
+  .drawer .x { float: right; }
+  .sec { margin-bottom: 20px; }
+  .sec h3 { font-size: 14px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+  .reasons { background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .reasons li { margin: 2px 0; }
+  ol.summary { margin: 0; padding-left: 20px; line-height: 1.7; background: var(--accent-bg); border-radius: 8px; padding: 10px 12px 10px 32px; }
+  table.kv { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.kv td { border: 1px solid var(--line); padding: 6px 10px; vertical-align: top; }
+  table.kv td:first-child { background: #fafbfc; width: 170px; font-weight: 600; }
+  table.kv .exp { color: var(--ink2); font-size: 12px; }
+  .req { color: var(--r); }
+  .orig { white-space: pre-wrap; background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.6; }
+  .orig .hd { color: var(--ink2); font-size: 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 8px; white-space: normal; }
+  .trans { white-space: pre-wrap; background: var(--accent-bg); border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.6; margin-top: 8px; }
+  .draft { white-space: pre-wrap; border: 1px dashed #b7bec7; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.6; }
+  .att { display: flex; gap: 8px; align-items: center; padding: 6px 0; font-size: 13px; border-bottom: 1px solid var(--line); }
+  .att:last-child { border-bottom: none; }
+  iframe.mail { width: 100%; height: 640px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .inner-tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+  .inner-tabs button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+  .inner-tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .outbox { display: grid; grid-template-columns: 340px 1fr; gap: 14px; }
+  .outbox .ml { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; max-height: 760px; overflow-y: auto; }
+  .outbox .grp { padding: 8px 12px; font-size: 12px; font-weight: 700; color: var(--ink2); background: #fafbfc; border-bottom: 1px solid var(--line); }
+  .outbox .it { padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .outbox .it:hover { background: #f7f9fc; } .outbox .it.on { background: var(--accent-bg); }
+  .outbox .it .s { font-size: 13px; font-weight: 600; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .outbox .meta { font-size: 12px; color: var(--ink2); background: var(--surface); border: 1px solid var(--line); border-bottom: none; border-radius: 8px 8px 0 0; padding: 10px 12px; }
+  .outbox .meta + iframe { border-radius: 0 0 8px 8px; }
+  .ok { color: var(--g); font-weight: 700; } .ng { color: var(--r); font-weight: 700; }
+  .note { font-size: 12px; color: var(--ink2); background: #fff8e6; border: 1px solid #f3dfa8; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.15); z-index: 15; display: none; }
+  .backdrop.on { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>📮 고객 문의 메일 자동 분석</h1>
+    <div class="sub">제형 개발 · 용기 소싱 문의 → n8n AI 분석 → 신호등 판정 → 담당자 알림</div>
+  </div>
+  <div class="spacer"></div>
+  <span id="engine" class="chip engine">엔진 확인 중</span>
+  <label class="small live-only" hidden title="1차 정제 검증용 빈 메일·중복 메일 4건을 함께 수신"><input type="checkbox" id="noise"> 정제 테스트 메일 포함</label>
+  <a class="btn" href="/" id="mailLink">📮 메일함</a>
+  <a class="btn live-only" id="n8nLink" target="_blank" rel="noopener">n8n 워크플로우 ↗</a>
+  <a class="btn live-only" href="/api/export.xlsx" id="xlsxBtn">⬇ 결과 xlsx</a>
+  <button class="btn primary live-only" id="runBtn" hidden>▶ 메일 분석 실행</button>
+</header>
+<main>
+  <div id="status" class="status"></div>
+  <div class="flow" id="flow"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
+</main>
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer"><div class="dh" id="dh"></div><div class="db" id="db"></div></aside>
+
+<script>
+const EMBED = window.__EMBEDDED_STATE__ || null;
+const FIELDS = ['수신일시','발신자명','발신자 이메일','고객사명','이메일 제목','문의유형','제품 분류','제품명','요구일자','사용감','색상','효능 효과','컨셉','인증(비건/할랄/천연유기농)','기타 정보'];
+const REQUIRED = FIELDS.slice(0, 7);
+const ui = { tab: 'results', sig: '전체', pri: '전체', q: '', sel: null, dtab: 'fields', showTrans: false, outSel: null, showKey: true };
+let S = { run: { status: 'idle' }, results: [] };
+let pollTimer = null;
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const isMiss = (v) => !v || (/^\(/.test(String(v).trim()) && String(v).trim() !== '(제목 없음)');
+const sigChip = (s) => `<span class="chip sig-${s}"><span class="dot"></span>${s}</span>`;
+const priClass = (p) => /^긴급/.test(p) ? '긴급' : /^보통/.test(p) ? '보통' : /^여유/.test(p) ? '여유' : '확인';
+const priChip = (p) => `<span class="chip pri pri-${priClass(p)}">${esc(p)}</span>`;
+// 오늘(KST) 기준 D-day — 우선순위 등급은 수신일 기준으로 고정, 이 표기는 화면을 열 때마다 다시 계산
+const kstToday = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+function todayDday(r) {
+  const p = r.judgement.priority;
+  let due = p.dueDate;
+  // 상대 표현·날짜 없음은 추정 D-day를 표기하지 않는다 (고객 확인 날짜 입력 후 표기)
+  if (!due && p.dday != null && r.receivedAt && !(p.dueType === '상대' || p.dueType === '없음' || 'confirmed' in p)) { const d = new Date(r.receivedAt.slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + p.dday); due = d.toISOString().slice(0, 10); }
+  if (!due) return null;
+  const n = Math.round((Date.parse(due + 'T00:00:00Z') - Date.parse(kstToday() + 'T00:00:00Z')) / 86400000);
+  return { n, label: n > 0 ? `D-${n}` : n === 0 ? 'D-Day' : `D+${-n} 지남`, due };
+}
+// 우선순위 등급: 오늘(KST)부터 고객사 희망일까지 남은 일수 + 긴급 표현 — 화면을 열 때마다 다시 계산
+function levelOf(r) {
+  const p = r.judgement.priority; const t = todayDday(r);
+  if (!t) return p.level;
+  return t.n <= 14 || (p.urgentExpressions || []).length ? '긴급' : t.n <= 45 ? '보통' : '여유';
+}
+function basisOf(r) {
+  const p = r.judgement.priority; const t = todayDday(r);
+  if (!t) return p.basis;
+  const u = p.urgentExpressions || [];
+  return `희망일 ${t.due} · 오늘(${kstToday()}) 기준 ${t.label}${u.length ? ` + 긴급 표현 "${u.join('", "')}"` : ''}`;
+}
+const ddayChip = (r) => { const t = todayDday(r); return t ? `<div class="small" style="margin-top:3px;font-weight:600;color:${t.n < 0 ? 'var(--r)' : t.n <= 7 ? 'var(--y)' : 'var(--ink2)'}" title="요구일 ${t.due} · 오늘(${kstToday()}) 기준">오늘 기준 ${t.label}</div>` : ''; };
+const analyzed = () => S.results.filter((r) => !r.excluded && r.judgement).sort((a, b) => a.id.localeCompare(b.id));
+const excluded = () => S.results.filter((r) => r.excluded);
+const cmpRow = (id) => S.compare && S.compare.rows ? S.compare.rows.find((x) => x.id === id) : null;
+
+// 실시간 갱신: 서버가 상태를 저장할 때마다 'state' 이벤트를 보낸다(SSE) → 그때만 /api/state를 다시 읽는다.
+// 분석 결과가 연달아 저장될 때는 300ms로 묶어 한 번만 읽는다. 연결이 끊기면 브라우저가 3초 뒤 자동 재연결.
+let events = null;
+const live = () => events && events.readyState === 1;
+function listen() {
+  if (EMBED || !window.EventSource || events) return;
+  events = new EventSource('/api/events');
+  events.addEventListener('state', () => { clearTimeout(listen.t); listen.t = setTimeout(load, 300); });
+  events.onopen = () => load(); // 연결·재연결 직후 놓친 변경 반영
+}
+async function load() {
+  if (EMBED) { S = EMBED; render(); return; }
+  // 내용이 바뀌었을 때만 다시 그린다 (매번 다시 그리면 스크롤·입력 중인 내용이 초기화됨)
+  let changed = true;
+  try {
+    const text = await (await fetch('/api/state', { cache: 'no-store' })).text();
+    changed = text !== load.last; load.last = text;
+    if (changed) S = JSON.parse(text);
+  } catch (e) { S.run = { status: 'error', error: '보조 서버에 연결할 수 없습니다.' }; load.last = null; }
+  if (changed) {
+    // 다시 그릴 때도 페이지와 상세 패널의 스크롤 위치 유지
+    const y = window.scrollY; const panes = [...document.querySelectorAll('.drawer, .drawer *, .outbox .ml, .tablewrap')].filter((el) => el.scrollTop).map((el) => [el.className, el.scrollTop]);
+    render();
+    window.scrollTo(0, y);
+    panes.forEach(([cls, top]) => { const el = cls && document.getElementsByClassName(cls)[0]; if (el) el.scrollTop = top; });
+  }
+  // 평소에는 서버가 알려줄 때만 다시 읽는다(SSE). 알림 연결이 끊긴 동안에만 30초마다 확인
+  clearTimeout(pollTimer); if (!live()) pollTimer = setTimeout(load, 30000);
+}
+
+function renderHeader() {
+  const e = $('#engine');
+  if (S.llm && S.llm.enabled) { e.className = 'chip engine'; e.textContent = `AI 엔진: OpenAI · ${S.llm.model}`; }
+  else { e.className = 'chip engine mock'; e.textContent = 'AI 엔진: 규칙 기반 대체 분석 (API 키 없음)'; }
+  const first = analyzed()[0];
+  if (EMBED && first) { e.textContent = `분석 엔진: ${first.analysisMeta.engine} · ${first.analysisMeta.model}`; }
+  if (S.n8nUrl) $('#n8nLink').href = `${S.n8nUrl}/workflow/KolmaInquiryAI01`;
+  $('#runBtn').disabled = ['requested', 'running'].includes(S.run.status);
+  $('#xlsxBtn').style.display = analyzed().length ? '' : 'none';
+  document.querySelectorAll('.live-only').forEach((el) => { if (EMBED) el.style.display = 'none'; });
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) document.querySelectorAll('.live-only[hidden]').forEach((el) => { el.hidden = false; }); // 리셋 버튼은 로컬에서만
+  if (EMBED) $('#mailLink').href = 'index.html';
+}
+
+function renderStatus() {
+  const r = S.run; const el = $('#status'); el.className = 'status';
+  const t = (x) => x ? new Date(x).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
+  if (r.status === 'requested') el.innerHTML = `<div class="spin"></div> n8n 워크플로우 호출 중…`;
+  else if (r.status === 'running') {
+    const sec = Math.round((Date.now() - new Date(r.startedAt).getTime()) / 1000);
+    el.innerHTML = `<div class="spin"></div> n8n 실행 중 (실행 ID ${esc(r.executionId || '-')}) · 수신 ${r.received ?? '-'}건 · 저장 ${S.results.length}건 · ${sec}초 경과 — AI 분석은 메일 수에 따라 1~3분 걸릴 수 있습니다.`;
+  } else if (r.status === 'done') el.innerHTML = `✅ 분석 완료 · ${t(r.finishedAt)} · n8n 실행 ID ${esc(r.executionId || '-')} · ${r.trigger === 'manual' ? 'n8n 편집기에서 수동 실행' : '대시보드에서 실행'}${EMBED ? ' · (목업: 실행 결과 스냅샷)' : ''}`;
+  else if (r.status === 'error') { el.className = 'status err'; el.textContent = '⚠ ' + r.error; }
+  else el.innerHTML = '아직 분석 결과가 없습니다. 오른쪽 위 <b>▶ 메일 분석 실행</b>을 누르면 n8n 워크플로우가 메일함의 메일을 가져와 분석합니다.';
+}
+
+function renderFlow() {
+  const A = analyzed(); const X = excluded();
+  const sig = (s) => A.filter((r) => r.judgement.signal === s).length;
+  const blocked = A.filter((r) => r.attachmentScan && r.attachmentScan.hasBlocking).length;
+  const on = S.results.length > 0;
+  const steps = [
+    ['① 메일 수신', on ? `${A.length + X.length}건` : '메일함'],
+    ['② 1차 정제', on ? `제외 ${X.length}건` : '빈 메일·중복 제거'],
+    ['③ 첨부 스캔', on ? `열람 불가 ${blocked}건` : '손상·잠금·DRM'],
+    ['④ AI 분석·추출', on ? `${A.length}건 · 3줄 요약` : '유형·15개 항목'],
+    ['⑤ 신호등 판정', on ? `🟢${sig('초록')} 🟡${sig('노랑')} 🔴${sig('빨강')}` : '빨강>노랑>초록'],
+    ['⑥ 초안 생성', on ? `고객 회신 ${sig('노랑') + sig('빨강')} · 요약 ${sig('초록')}` : '신호등별 초안'],
+    ['⑦ 영업 검토', on ? `승인 대기 ${A.filter((r) => r.review && ['승인 대기', '초안'].includes(r.review.status)).length} (전달 ${A.filter((r) => r.review && r.review.type === '전달 승인' && r.review.status === '승인 대기').length} · 회신 ${A.filter((r) => r.review && r.review.type === '고객 회신' && ['승인 대기', '초안'].includes(r.review.status)).length})` : '승인·회신 후 발송'],
+  ];
+  $('#flow').innerHTML = steps.map(([a, b]) => `<div class="st ${on ? 'on' : ''}"><b>${a}</b><span>${b}</span></div>`).join('');
+}
+
+function renderTiles() {
+  const A = analyzed(); const X = excluded();
+  const sig = (s) => A.filter((r) => r.judgement.signal === s).length;
+  const urgent = A.filter((r) => /^긴급/.test(levelOf(r))).length;
+  const c = S.compare && !S.compare.error ? S.compare : null;
+  const tiles = [
+    ['', '수신 메일', A.length + X.length, X.length ? `정제 제외 ${X.length}건` : '1차 정제 후'],
+    ['g', '초록 · 담당자 전달', sig('초록'), '필수값 충족·첨부 정상'],
+    ['y', '노랑 · 정보 확인 요청', sig('노랑'), '필수값·첨부 누락'],
+    ['r', '빨강 · 재전송 요청', sig('빨강'), '첨부 손상·잠금·DRM'],
+    ['', '우선순위 긴급', urgent, 'D-14 이내 또는 긴급 표현'],
+    ['', '정답표 일치 (신호등)', c ? `${c.signalOk}/${c.total}` : '-', c ? `${(c.signalRate * 100).toFixed(0)}% · 필수값 ${(c.fieldRate * 100).toFixed(0)}% (${c.fieldOk}/${c.fieldTotal})` : '분석 후 표시'],
+  ];
+  $('#tiles').innerHTML = tiles.map(([k, a, v, d]) => `<div class="tile ${k}"><div class="k">${k ? '<span class="dot"></span>' : ''}${a}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
+}
+
+function renderTabs() {
+  const tabs = [['results', '분석 결과', analyzed().length], ['outbox', '발송함 (담당자 알림)', analyzed().filter((r) => r.notification).length], ['cleanse', '1차 정제', S.results.length], ['compare', '정답 비교', S.compare && S.compare.rows ? S.compare.rows.length : 0]];
+  $('#tabs').innerHTML = tabs.map(([k, a, n]) => `<button class="tab ${ui.tab === k ? 'on' : ''}" data-tab="${k}">${a}<span class="n">${n}</span></button>`).join('');
+  document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { ui.tab = b.dataset.tab; render(); });
+}
+
+function viewResults() {
+  const A = analyzed();
+  if (!A.length) return `<div class="empty">${['requested', 'running'].includes(S.run.status) ? '분석 결과를 기다리는 중입니다…' : '분석 결과가 없습니다.'}</div>`;
+  const q = ui.q.trim().toLowerCase();
+  const rows = A.filter((r) => (ui.sig === '전체' || r.judgement.signal === ui.sig) && (ui.pri === '전체' || priClass(levelOf(r)) === ui.pri)
+    && (!q || JSON.stringify([r.id, r.subject, r.extracted, r.summary]).toLowerCase().includes(q)));
+  const chips = ['전체', '초록', '노랑', '빨강'].map((s) => `<button class="f ${ui.sig === s ? 'on' : ''}" data-sig="${s}">${s === '전체' ? '전체' : (s === '초록' ? '🟢 ' : s === '노랑' ? '🟡 ' : '🔴 ') + s} ${s === '전체' ? A.length : A.filter((r) => r.judgement.signal === s).length}</button>`).join('');
+  const pri = `<select id="pri">${['전체', '긴급', '보통', '여유', '확인'].map((p) => `<option value="${p}" ${ui.pri === p ? 'selected' : ''}>${p === '전체' ? '우선순위 전체' : p === '확인' ? '날짜 확인 필요' : p}</option>`).join('')}</select>`;
+  return `<div class="filters">${chips}${pri}<input id="q" placeholder="고객사·제목·내용 검색" value="${esc(ui.q)}" style="min-width:220px"></div>
+  <table class="list"><thead><tr><th>신호등</th><th>ID</th><th>수신일시</th><th>고객사 / 발신자</th><th>문의유형 · 제품 분류</th><th style="width:38%">AI 요약</th><th>우선순위</th><th>요구일자</th></tr></thead><tbody>
+  ${rows.map((r) => { const e = r.extracted || {}; return `<tr class="click ${ui.sel === r.id ? 'sel' : ''}" data-id="${r.id}">
+    <td>${sigChip(r.judgement.signal)}</td><td class="nowrap"><b>${r.id}</b>${r.language.needsTranslation ? `<div class="small muted">${esc(r.language.name)}</div>` : ''}</td>
+    <td class="nowrap small">${esc(e['수신일시'])}</td>
+    <td><div class="${isMiss(e['고객사명']) ? 'miss' : ''}">${esc(e['고객사명'])}</div><div class="small ${isMiss(e['발신자명']) ? 'miss' : 'muted'}">${esc(e['발신자명'])}</div></td>
+    <td><div class="${isMiss(e['문의유형']) ? 'miss' : ''}">${esc(e['문의유형'])}</div><div class="small ${isMiss(e['제품 분류']) ? 'miss' : 'muted'}">${esc(e['제품 분류'])}</div></td>
+    <td><div class="sum1">${esc(r.summary[0])}</div><div class="sum2">${esc(r.summary[1])}</div><div class="sum2">${esc(r.summary[2])}</div></td>
+    <td>${priChip(levelOf(r))}${ddayChip(r)}</td><td class="small">${esc(e['요구일자']) || '<span class="muted">-</span>'}</td></tr>`; }).join('') || '<tr><td colspan="8" class="muted" style="text-align:center;padding:30px">조건에 맞는 메일이 없습니다.</td></tr>'}
+  </tbody></table>`;
+}
+
+function viewOutbox() {
+  const A = analyzed().filter((r) => r.notification);
+  if (!A.length) return '<div class="empty">발송된 알림이 없습니다.</div>';
+  if (!ui.outSel || !A.find((r) => r.id === ui.outSel)) ui.outSel = A[0].id;
+  const groups = {};
+  A.forEach((r) => { const t = r.notification.to[0]; const k = `${t.name} · ${t.role}`; (groups[k] = groups[k] || []).push(r); });
+  const sel = A.find((r) => r.id === ui.outSel); const n = sel.notification;
+  // 초록 요약은 영업 담당자가 메일함에서 승인해야 전달된다 (자동 전달 없음)
+  const st = (r) => (r.notification.sentAt ? '' : ' <span class="chip" style="background:#e6f4ea;color:#137333">승인 대기 · 미전달</span>');
+  return `<div class="note">실제 메일은 발송하지 않습니다. n8n이 생성한 알림 메일을 담당자별 발송함에 저장해 그대로 보여줍니다. 🟢 초록 요약은 <b>영업 담당자가 메일함에서 승인해야 전달</b>되며(자동 전달 없음), 🟡🔴 고객 회신 초안도 <b>영업 담당자가 [승인·전송] 또는 [수정 후 전송]해야 발송</b>됩니다. (담당자 주소는 테스트용 .example 주소)</div>
+  <div class="outbox"><div class="ml">${Object.entries(groups).map(([g, rs]) => `<div class="grp">📥 ${esc(g)} (${rs.length})</div>${rs.map((r) => `<div class="it ${r.id === ui.outSel ? 'on' : ''}" data-out="${r.id}">${sigChip(r.judgement.signal)} ${priChip(levelOf(r))} <span class="small muted">${r.id}</span>${st(r)}<div class="s">${esc(r.notification.subject)}</div></div>`).join('')}`).join('')}</div>
+  <div><div class="meta"><b>${esc(n.subject)}</b><br>보낸 사람: ${esc(n.from)}<br>받는 사람: ${n.to.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}${n.cc.length ? `<br>참조: ${n.cc.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}` : ''}<br>${n.sentAt ? `발송: ${new Date(n.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}` : '<b style="color:#137333">미전달 — 영업 담당자 승인 대기</b>'} · ${esc(n.delivery)}</div>
+  <iframe class="mail" id="mailFrame" sandbox="allow-same-origin allow-popups"></iframe></div></div>`;
+}
+
+function viewCleanse() {
+  if (!S.results.length) return '<div class="empty">아직 수신된 메일이 없습니다.</div>';
+  const rows = [...S.results].sort((a, b) => a.id.localeCompare(b.id));
+  return `<div class="note">1차 정제는 AI 호출 전에 규칙으로 처리합니다. 빈 메일(제목·본문·첨부 모두 없음)과 중복 메일(같은 발신자·본문·첨부)을 제외합니다. 제목만 없는 메일은 빈 메일이 아니므로 분석 대상입니다. 헤더의 <b>정제 테스트 메일 포함</b>을 켜고 실행하면 검증용 노이즈 메일 4건이 함께 들어옵니다.</div>
+  <table class="list"><thead><tr><th>ID</th><th>처리</th><th>사유</th><th>제목</th><th>보낸 사람</th><th>보낸 날짜 (원본)</th><th>수신일시 (KST)</th></tr></thead><tbody>
+  ${rows.map((r) => `<tr><td><b>${r.id}</b></td><td>${r.excluded ? sigChip('제외').replace('>제외<', '>' + esc(r.cleanse.status) + '<') : '<span class="chip sig-초록">통과</span>'}</td>
+  <td class="small">${esc(r.cleanse.reason || (r.excluded ? '' : 'AI 분석 진행'))}${r.note ? `<div class="muted">테스트 의도: ${esc(r.note)}</div>` : ''}</td><td>${esc(r.subject || '(제목 없음)')}</td>
+  <td class="small">${esc(r.from.raw || r.from.email)}</td><td class="small nowrap">${esc(r.dateRaw)}</td><td class="small nowrap">${esc(r.receivedAt)}</td></tr>`).join('')}</tbody></table>`;
+}
+
+function viewCompare() {
+  const c = S.compare;
+  if (!c || !c.rows || !c.rows.length) return '<div class="empty">분석 후 정답표(dataset_answer_key.xlsx)와 비교 결과가 표시됩니다.</div>';
+  const mark = (ok) => ok ? '<span class="ok">O</span>' : '<span class="ng">X</span>';
+  return `<div class="note">정답표의 예상 신호등과 필수 추출항목 7개를 비교합니다. 필수값은 둘 다 누락 표기면 일치, 표기가 같거나 한쪽이 다른 쪽을 포함하면 일치로 봅니다. 신호등 <b>${c.signalOk}/${c.total}</b> 일치 · 필수값 <b>${c.fieldOk}/${c.fieldTotal}</b> 일치</div>
+  <table class="list"><thead><tr><th>ID</th><th>결과</th><th>정답</th><th>일치</th><th>정답 판정 사유</th>${REQUIRED.map((f) => `<th>${f}</th>`).join('')}</tr></thead><tbody>
+  ${c.rows.map((x) => `<tr class="click" data-id="${x.id}"><td><b>${x.id}</b></td><td>${sigChip(x.signalGot)}</td><td>${sigChip(x.signalExpected)}</td><td>${mark(x.signalMatch)}</td><td class="small">${esc(x.reasonExpected)}</td>
+  ${REQUIRED.map((f) => { const v = x.fields[f]; return `<td class="small" title="결과: ${esc(v.got)}\n정답: ${esc(v.expected)}">${mark(v.result === '일치')}${v.result !== '일치' ? `<div class="muted">${esc(v.got)}<br>→ ${esc(v.expected)}</div>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+function renderView() {
+  const v = $('#view');
+  v.innerHTML = ui.tab === 'results' ? viewResults() : ui.tab === 'outbox' ? viewOutbox() : ui.tab === 'cleanse' ? viewCleanse() : viewCompare();
+  document.querySelectorAll('[data-sig]').forEach((b) => b.onclick = () => { ui.sig = b.dataset.sig; render(); });
+  const pri = $('#pri'); if (pri) pri.onchange = () => { ui.pri = pri.value; render(); };
+  const q = $('#q'); if (q) q.oninput = () => { ui.q = q.value; const pos = q.selectionStart; renderView(); const nq = $('#q'); nq.focus(); nq.setSelectionRange(pos, pos); };
+  document.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => openDetail(tr.dataset.id));
+  document.querySelectorAll('[data-out]').forEach((d) => d.onclick = () => { ui.outSel = d.dataset.out; renderView(); });
+  const f = $('#mailFrame');
+  if (f) { const r = analyzed().find((x) => x.id === ui.outSel); f.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><body style="margin:16px">${r.notification.html}</body>`; }
+}
+
+function openDetail(id) { ui.sel = id; ui.showTrans = false; renderDrawer(); $('#drawer').classList.add('open'); $('#backdrop').classList.add('on'); renderView(); }
+function closeDetail() { ui.sel = null; $('#drawer').classList.remove('open'); $('#backdrop').classList.remove('on'); renderView(); }
+$('#backdrop').onclick = closeDetail;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+
+function renderDrawer() {
+  const r = analyzed().find((x) => x.id === ui.sel); if (!r) return;
+  const e = r.extracted || {}; const j = r.judgement; const k = cmpRow(r.id);
+  $('#dh').innerHTML = `<button class="btn sm x" id="closeD">닫기 ✕</button>
+    <div>${sigChip(j.signal)} ${priChip(levelOf(r))} <span class="chip" style="background:#f1f3f4">${esc(e['문의유형'])}</span> <span class="small muted">${r.id} · ${esc(r.language.name)}</span></div>
+    <h2>${esc(r.subject || '(제목 없음)')}</h2><div class="small muted">${esc(r.from.raw || r.from.email)} · 수신 ${esc(r.receivedAt)} KST</div>`;
+  $('#closeD').onclick = closeDetail;
+  const dt = [['fields', '추출값'], ['orig', '메일 원문'], ['draft', '초안'], ['mail', '알림 메일 미리보기']];
+  const tr = r.analysis && r.analysis.translation_ko;
+  const hasTrans = tr && (tr.body || tr.subject);
+  let body = '';
+  if (ui.dtab === 'fields') {
+    body = `<table class="kv">${FIELDS.map((f) => { const v = e[f]; const req = REQUIRED.includes(f); const kf = k && k.fields[f];
+      return `<tr><td>${esc(f)}${req ? ' <span class="req">*</span>' : ''}</td><td><span class="${req && isMiss(v) ? 'miss' : ''}">${esc(v) || '<span class="muted">-</span>'}</span>
+      ${ui.showKey && kf ? `<div class="exp">정답: ${esc(kf.expected) || '-'} ${kf.result === '일치' ? '<span class="ok">✓</span>' : '<span class="ng">✗</span>'}</div>` : ''}</td></tr>`; }).join('')}</table>
+      <div style="margin-top:8px"><label class="small"><input type="checkbox" id="showKey" ${ui.showKey ? 'checked' : ''}> 정답표 값 함께 보기 (필수항목)</label></div>`;
+  } else if (ui.dtab === 'orig') {
+    const trBtn = r.language.needsTranslation ? `<button class="btn sm" id="transBtn" ${hasTrans ? '' : 'disabled'}>🌐 ${ui.showTrans ? '번역 숨기기' : '한국어 번역 보기'}</button>${hasTrans ? '' : ` <span class="small muted">${esc((r.analysisMeta && r.analysisMeta.engine === 'OpenAI' ? 'AI가 번역을 돌려주지 않았습니다 — 분석을 다시 실행하세요' : '번역은 OpenAI 분석 모드에서 제공됩니다'))}</span>`}` : '';
+    body = `<div style="margin-bottom:8px">${trBtn}</div>
+      <div class="orig"><div class="hd">제목: ${esc(r.subject || '(제목 없음)')}<br>보낸 사람: ${esc(r.from.raw || r.from.email)}<br>받는 사람: ${esc(r.to.raw || r.to.email)}<br>보낸 날짜: ${esc(r.dateRaw)}<br>첨부: ${esc((r.declaredAttachments || []).join(', ') || '없음')}</div>${esc(r.body || '(본문 없음)')}</div>
+      ${ui.showTrans && hasTrans ? `<div class="trans"><b>[번역] ${esc(tr.subject)}</b>\n\n${esc(tr.body)}</div>` : ''}
+      <div class="sec" style="margin-top:14px"><h3>📎 첨부파일</h3>${(r.attachments || []).length ? r.attachments.map((a, i) => { const s = r.attachmentScan.results[i] || {};
+        return `<div class="att">${s.status === '정상' ? '<span class="chip sig-초록">정상</span>' : `<span class="chip sig-빨강">${esc(s.status)}</span>`}<a href="/api/attachment/${encodeURIComponent(a.storedFile)}" target="_blank" class="live-link">${esc(a.name)}</a><span class="small muted">${(a.size / 1024).toFixed(1)}KB · ${esc(s.issue || s.detail || '')}</span></div>`; }).join('') : `<div class="small muted">${esc(r.attachmentScan.summary)}</div>`}</div>`;
+  } else if (ui.dtab === 'draft') {
+    const d = r.draft;
+    body = `<div class="small muted" style="margin-bottom:6px">${esc(d.kind)} · 받는 사람: ${esc(d.to || r.notification.to.map((t) => t.email).join(', '))}</div>
+      <div style="margin-bottom:6px"><b>${esc(d.subject)}</b> <button class="btn sm" id="copyDraft">복사</button></div><div class="draft">${esc(d.bodyKo)}</div>
+      ${d.bodyCustomer ? `<h3 style="font-size:13px;margin:14px 0 6px">고객 발송용 영문 초안 <button class="btn sm" id="copyEn">복사</button></h3><div class="draft">${esc(d.bodyCustomer)}</div>` : ''}
+      ${d.kind !== '담당자 전달 요약' ? `<div class="note" style="margin-top:10px">고객 회신 초안은 '승인 대기'로 저장되며, 영업 담당자(김지훈)가 메일함 「승인 대기」에서 [승인·전송] 또는 [수정 후 전송]해야 고객에게 발송됩니다. 현재 상태: <b>${r.review && r.review.status === '발송 완료' ? '전송 완료' : '승인 대기 (미발송)'}</b></div>`
+        : `<div class="note" style="margin-top:10px">담당자 전달 요약은 영업 담당자가 메일함에서 [승인·전달] 또는 [수정 후 전달]을 눌러야 전달됩니다 (자동 전달 없음). 현재 상태: <b>${r.review ? esc(r.review.status) : '-'}</b></div>`}`;
+  } else {
+    body = `<iframe class="mail" id="dMail" sandbox="allow-same-origin allow-popups"></iframe>`;
+  }
+  $('#db').innerHTML = `
+    <div class="sec"><h3>판정 근거</h3><ul class="reasons">${j.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}<li class="muted">우선순위: ${esc(basisOf(r))}</li>${(j.checks || []).map((x) => `<li class="muted">AI 값 검증: ${esc(x)}</li>`).join('')}
+      ${r.analysisMeta.error ? `<li class="ng">AI 오류: ${esc(r.analysisMeta.error)}</li>` : ''}</ul></div>
+    <div class="sec"><h3>📝 AI 요약 3줄</h3><ol class="summary">${r.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>
+    <div class="inner-tabs">${dt.map(([a, b]) => `<button class="${ui.dtab === a ? 'on' : ''}" data-dt="${a}">${b}</button>`).join('')}</div>${body}
+    <div class="small muted" style="margin-top:16px">분석 엔진: ${esc(r.analysisMeta.engine)} (${esc(r.analysisMeta.model)})${r.analysisMeta.usage ? ` · 토큰 ${r.analysisMeta.usage.total_tokens}` : ''}</div>`;
+  document.querySelectorAll('[data-dt]').forEach((b) => b.onclick = () => { ui.dtab = b.dataset.dt; renderDrawer(); });
+  const tb = $('#transBtn'); if (tb) tb.onclick = () => { ui.showTrans = !ui.showTrans; renderDrawer(); };
+  const sk = $('#showKey'); if (sk) sk.onchange = () => { ui.showKey = sk.checked; renderDrawer(); };
+  const cp = (id, t) => { const b = $(id); if (b) b.onclick = () => navigator.clipboard.writeText(t).then(() => { b.textContent = '복사됨 ✓'; }); };
+  cp('#copyDraft', r.draft.bodyKo); cp('#copyEn', r.draft.bodyCustomer || '');
+  const f = $('#dMail'); if (f) f.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><body style="margin:16px">${r.notification.html}</body>`;
+  if (EMBED) document.querySelectorAll('.live-link').forEach((a) => a.removeAttribute('href'));
+}
+
+function render() { renderHeader(); renderStatus(); renderFlow(); renderTiles(); renderTabs(); renderView(); if (ui.sel) renderDrawer(); }
+
+// URL 해시로 바로 열기: #F11 (상세) · #F11/mail (상세 탭) · #outbox · #outbox/F05 · #cleanse · #compare
+function applyHash() {
+  const [a, b] = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (!a) return;
+  if (['results', 'outbox', 'cleanse', 'compare'].includes(a)) { ui.tab = a; if (a === 'outbox' && b) ui.outSel = b; render(); return; }
+  if (analyzed().find((r) => r.id === a)) { if (b) ui.dtab = b; openDetail(a); }
+}
+window.addEventListener('hashchange', applyHash);
+let hashApplied = false;
+const _render = render;
+render = function () { _render(); if (!hashApplied && analyzed().length) { hashApplied = true; applyHash(); } };
+
+$('#runBtn').onclick = async () => {
+  $('#runBtn').disabled = true; ui.sel = null; closeDetail();
+  S = { ...S, run: { status: 'requested' }, results: [], compare: null }; render();
+  const r = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ noise: $('#noise').checked }) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); S.run = { status: 'error', error: e.error || '실행 실패' }; render(); }
+  load();
+};
+listen();
+load();
+</script>
+</body>
+</html>

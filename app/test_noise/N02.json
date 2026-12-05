@@ -1,0 +1,10 @@
+{
+  "id": "N02",
+  "file": "test_noise/N02.json",
+  "note": "빈 메일: 제목 없음 + 공백·서명 구분선만 있는 본문",
+  "subject": "   ",
+  "from": "김민수 <minsu@sample-brand.example>",
+  "to": "고객 문의 접수 <inquiry@kolmar-test.example>",
+  "dateRaw": "2026-11-19 (목) 15:22",
+  "body": "\n\n   \n--\n"
+}

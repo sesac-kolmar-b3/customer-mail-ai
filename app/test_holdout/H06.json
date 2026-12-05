@@ -1,0 +1,9 @@
+{
+  "id": "H06",
+  "file": "test_holdout/H06.json",
+  "note": "독일어 메일, 필수값 모두 있음 (데오드란트 스틱 용기 소싱, 상대 날짜 \"Ende Januar\", UTC+01:00, 독일식 숫자 20.000)",
+  "subject": "Anfrage: Behälter für Deostick (75 g)",
+  "from": "Lukas Becker <l.becker@nordlicht-kosmetik.example>",
+  "dateRaw": "2026-11-27 (금) 08:45 (UTC+01:00)",
+  "body": "Sehr geehrte Damen und Herren,\n\nmein Name ist Lukas Becker, ich bin im Einkauf der Nordlicht Kosmetik GmbH tätig.\nFür unseren neuen aluminiumfreien Deostick suchen wir einen passenden Behälter. Die Deo-Masse stellen wir selbst her, wir benötigen also nur die Verpackung.\n\nAnforderungen:\n- Drehmechanik (Twist-up), ovale Form\n- Füllmenge 75 g\n- Material: PP, möglichst Mono-Material für bessere Recyclingfähigkeit\n- Farbe: Salbeigrün, matt\n- Menge: ca. 20.000 Stück\n\nDie Lieferung bräuchten wir bis Ende Januar 2027.\nBitte senden Sie uns ein Angebot inkl. Muster.\n\nMit freundlichen Grüßen\nLukas Becker\nNordlicht Kosmetik GmbH"
+}

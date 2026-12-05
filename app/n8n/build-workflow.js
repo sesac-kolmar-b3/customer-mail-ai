@@ -1,0 +1,205 @@
+// n8n 워크플로우 JSON 빌더: n8n/code/*.js (Code 노드 소스)를 합쳐 n8n/workflow.json 을 만든다.
+// 사용: node n8n/build-workflow.js
+const fs = require('fs');
+const path = require('path');
+
+require('../server/env').loadEnv();
+const HELPER = process.env.HELPER_URL || 'http://localhost:3000';
+// 실제 메일함 수신(IMAP 트리거)은 영업 담당자 메일 계정(SMTP_USER·SMTP_PASS — Gmail 앱 비밀번호 하나로 IMAP도 씀)이 있을 때만 켠다.
+// 계정이 없는데 켜 두면 워크플로우 게시(활성화)가 실패하므로 비활성 노드로 둔다.
+const MAIL_ON = !!((process.env.SMTP_USER || '').trim() && (process.env.SMTP_PASS || '').trim());
+const code = (f) => fs.readFileSync(path.join(__dirname, 'code', f), 'utf8');
+let seq = 0;
+const uid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
+
+const codeNode = (name, file, pos) => ({
+  id: uid(), name, type: 'n8n-nodes-base.code', typeVersion: 2, position: pos,
+  parameters: { mode: 'runOnceForAllItems', jsCode: code(file) },
+});
+const postNode = (name, url, body, pos, extra = {}) => ({
+  id: uid(), name, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, position: pos,
+  parameters: { method: 'POST', url, sendBody: true, specifyBody: 'json', jsonBody: body, options: extra.options || {} },
+  ...(extra.settings || {}),
+});
+const ifNode = (name, leftValue, operator, rightValue, pos) => ({
+  id: uid(), name, type: 'n8n-nodes-base.if', typeVersion: 2.2, position: pos,
+  parameters: {
+    conditions: {
+      options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 },
+      conditions: [{ id: uid(), leftValue, rightValue, operator }],
+      combinator: 'and',
+    },
+    options: {},
+  },
+});
+const sticky = (content, pos, width, height, color) => ({
+  id: uid(), name: `메모 ${seq}`, type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: pos,
+  parameters: { content, width, height, color },
+});
+
+// ── 고객 구분 (n8n Data Table) ──
+// kolmar_customers: 확인된 기존 고객 목록 (시드 + n8n 화면에서 영업이 추가 가능)
+// kolmar_inquiry_history: 분석이 끝난 문의 이력 (재문의 판정 근거)
+const CUSTOMER_TABLE = 'kolmar_customers';
+const HISTORY_TABLE = 'kolmar_inquiry_history';
+// 기존 고객 시드: 테스트 메일 본문에 콜마와의 과거 거래가 적힌 고객만 넣는다 (가상 데이터)
+const SEED_CUSTOMERS = [
+  { company: '가나다인터내셔널', domain: 'ganada-intl.example', note: '컬러립밤 샘플링 진행 이력 (F04 본문 근거)' },
+  { company: '데일리포레', domain: 'dailyforet.example', note: '작년 멀티밤 개발 진행 이력 (F11 본문 근거)' },
+];
+const dt = (name, pos, parameters, extra = {}) => ({ id: uid(), name, type: 'n8n-nodes-base.dataTable', typeVersion: 1.1, position: pos, parameters, ...extra });
+const byName = (table) => ({ __rl: true, mode: 'name', value: table });
+const cols = (names) => ({ column: names.map((n) => ({ name: n, type: 'string' })) });
+function customerNodes([x, y]) {
+  return [
+    sticky('## ⑦-2 고객 구분 (n8n Data Table)\n확인된 고객 목록·문의 이력을 조회해 **기존 고객 / 재문의 / 신규 고객 후보 / 확인 필요** 표시.\n테이블이 없으면 처음 실행 때 만든다. 신호등·담당자는 바꾸지 않음.', [x - 40, y - 400], 1420, 640, 6),
+    dt('고객 테이블 준비', [x, y], { resource: 'table', operation: 'create', tableName: CUSTOMER_TABLE, columns: cols(['company', 'domain', 'note']), options: { createIfNotExists: true } }, { executeOnce: true }),
+    dt('이력 테이블 준비', [x + 200, y], { resource: 'table', operation: 'create', tableName: HISTORY_TABLE,
+      columns: cols(['mailId', 'receivedAt', 'company', 'email', 'domain', 'inquiryType', 'customerStatus']), options: { createIfNotExists: true } }, { executeOnce: true }),
+    { id: uid(), name: '기존 고객 목록 (시드)', type: 'n8n-nodes-base.code', typeVersion: 2, position: [x + 400, y],
+      parameters: { mode: 'runOnceForAllItems', jsCode: `// 확인된 기존 고객 시드 (가상). 매 실행 upsert — n8n 화면에서 추가한 고객은 그대로 유지된다\nreturn ${JSON.stringify(SEED_CUSTOMERS, null, 2)}.map((json) => ({ json }));` } },
+    dt('시드 반영', [x + 600, y], { resource: 'row', operation: 'upsert', dataTableId: byName(CUSTOMER_TABLE), matchType: 'allConditions',
+      filters: { conditions: [{ keyName: 'company', condition: 'eq', keyValue: '={{ $json.company }}' }] },
+      columns: { mappingMode: 'defineBelow', value: { company: '={{ $json.company }}', domain: '={{ $json.domain }}', note: '={{ $json.note }}' }, matchingColumns: [], schema: [] }, options: {} }),
+    dt('고객 목록 조회', [x + 800, y], { resource: 'row', operation: 'get', dataTableId: byName(CUSTOMER_TABLE), returnAll: true },
+      { executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput' }),
+    dt('문의 이력 조회', [x + 1000, y], { resource: 'row', operation: 'get', dataTableId: byName(HISTORY_TABLE), returnAll: true },
+      { executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput' }),
+    codeNode('고객 구분 판정', '11_customer.js', [x + 1200, y]),
+    dt('문의 이력 기록', [x + 1200, y - 200], { resource: 'row', operation: 'upsert', dataTableId: byName(HISTORY_TABLE), matchType: 'allConditions',
+      filters: { conditions: [{ keyName: 'mailId', condition: 'eq', keyValue: '={{ $json.historyRow.mailId }}' }] },
+      columns: { mappingMode: 'defineBelow', matchingColumns: [], schema: [],
+        value: Object.fromEntries(['mailId', 'receivedAt', 'company', 'email', 'domain', 'inquiryType', 'customerStatus'].map((k) => [k, `={{ $json.historyRow.${k} }}`])) },
+      options: {} }, { onError: 'continueRegularOutput' }),
+  ];
+}
+
+// 빌드 번호: Code 노드 원본과 빌더 자체의 해시. start.js 가 n8n이 이 버전을 실행 중인지 확인하는 데 쓴다.
+const BUILD = require('crypto').createHash('sha1')
+  .update(fs.readdirSync(path.join(__dirname, 'code')).sort().map((f) => f + code(f)).join('') + fs.readFileSync(__filename, 'utf8'))
+  .digest('hex').slice(0, 12);
+
+const nodes = [
+  sticky('## ① 메일 수신\n대시보드의 **분석 실행** 버튼(웹훅) 또는 **수동 실행**으로 시작.\n메일함 시뮬레이터(보조 서버)에서 수신 메일을 가져온다.', [-60, 160], 520, 520, 7),
+  sticky('## ② 1차 정제\n수신일시 KST 변환, **빈 메일·중복 메일 제거** (규칙 기반).\n제외된 메일은 위쪽 경로로 기록만 남긴다.', [480, 160], 520, 520, 6),
+  sticky('## ③ 첨부 스캔 · ④ AI 분석\n파일 시그니처·암호화 플래그로 첨부 상태 판정 → OpenAI 구조화 출력으로 문의유형·추출값 15개·3줄 요약·번역.\n키가 없으면 **규칙 기반 대체 분석**.', [1020, 160], 1240, 700, 4),
+  sticky('## ⑤ 신호등 판정 · ⑥ 초안 · ⑦ 알림\n🔴 첨부 손상·잠금 → 재전송 요청 초안\n🟡 필수값·첨부 누락 → 정보 확인 요청 초안\n🟢 정상 → 담당자 요약 메일 (영업 승인 후 전달, 자동 전달 없음)\n🟡🔴 고객 회신 초안 → 임시보관함, 영업이 확인 후 직접 발송\n우선순위 = 요구일자 D-day + 긴급 표현', [2280, 160], 1320, 700, 5),
+
+  // ⓪ 실제 메일함 수신: 영업 담당자 Gmail 받은편지함에 새 메일이 오면 자동 시작 (읽음 처리해 중복 수신 방지)
+  sticky('## ⓪ 실제 메일함 수신 (Gmail IMAP)\n영업 담당자 받은편지함에 **새 메일이 도착하면 자동 시작**.\n첨부까지 받아 보조 서버가 같은 형식으로 변환 → 이후 분석은 동일.\n처리한 메일은 읽음으로 표시.', [-60, -420], 820, 360, 4),
+  { id: uid(), name: '메일 도착 (Gmail IMAP)', type: 'n8n-nodes-base.emailReadImap', typeVersion: 2.2, position: [0, -200], disabled: !MAIL_ON,
+    parameters: { mailbox: 'INBOX', postProcessAction: 'read', format: 'resolved', dataPropertyAttachmentsPrefixName: 'attachment_', options: {} },
+    credentials: { imap: { id: 'KolmaImap01', name: '영업 메일함 IMAP' } } },
+  codeNode('수신 메일 변환 (IMAP)', '00_imap_mail.js', [260, -200]),
+  postNode('수신 메일 등록 (보조 서버)', `${HELPER}/api/inbox/ingest`, '={{ JSON.stringify($json) }}', [520, -200]),
+  { id: uid(), name: '수동 실행', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 340], parameters: {} },
+  { id: uid(), name: '웹훅 (대시보드 실행)', type: 'n8n-nodes-base.webhook', typeVersion: 2, position: [0, 520], webhookId: 'b7c1f0de-1a2b-4c3d-9e8f-0123456789ab',
+    parameters: { httpMethod: 'POST', path: 'kolmar-inquiry-run', responseMode: 'onReceived', options: {} } },
+  postNode('메일 수신 (메일함 조회)', `${HELPER}/api/inbox/fetch`,
+    "={{ JSON.stringify({ noise: !!($json.body && $json.body.noise), trigger: $json.body ? 'webhook' : 'manual', executionId: $execution.id }) }}",
+    [260, 430]),
+  codeNode('1차 정제', '01_cleanse.js', [560, 430]),
+  ifNode('정제 제외 대상?', '={{ $json.cleanse.status }}', { type: 'string', operation: 'notEquals' }, '통과', [800, 430]),
+  codeNode('제외 기록', '09_excluded.js', [1060, 260]),
+  postNode('제외 결과 저장', `${HELPER}/api/results`, '={{ JSON.stringify($json) }}', [1300, 260]),
+
+  codeNode('첨부 스캔', '02_attachment_scan.js', [1060, 560]),
+  codeNode('AI 요청 구성', '03_build_ai_request.js', [1300, 560]),
+  ifNode('OpenAI 키 설정됨?', '={{ $json.llm.enabled }}', { type: 'boolean', operation: 'true', singleValue: true }, '', [1540, 560]),
+  {
+    ...postNode('OpenAI 분석', '={{ $json.openaiUrl }}', '={{ JSON.stringify($json.openaiRequest) }}', [1800, 460], {
+      options: { timeout: 180000, batching: { batch: { batchSize: 4, batchInterval: 300 } } },
+    }),
+    retryOnFail: true, maxTries: 3, waitBetweenTries: 5000, onError: 'continueRegularOutput',
+  },
+  codeNode('AI 응답 파싱', '04_parse_ai.js', [2040, 460]),
+  codeNode('대체 분석 (규칙 기반)', '05_mock_analyze.js', [1920, 700]),
+
+  codeNode('신호등·우선순위 판정', '06_judge.js', [2340, 560]),
+  codeNode('초안 생성', '07_drafts.js', [2580, 560]),
+  // ⑦-2 고객 구분: n8n Data Table로 신규/기존 고객 조회 (테이블이 없으면 워크플로우가 만든다) → 알림에 표시
+  ...customerNodes([2820, 560]),
+  codeNode('담당자 알림 생성', '08_notify.js', [4260, 560]),
+  postNode('결과 저장 (영업 검토 대기)', `${HELPER}/api/results`, '={{ JSON.stringify($json) }}', [4500, 560]),
+  codeNode('실행 완료 집계', '10_complete.js', [4740, 560]),
+  // 버전 확인용 웹훅: GET /webhook/kolmar-inquiry-version → {"build":"<빌드 번호>"}
+  { id: uid(), name: '버전 확인 (웹훅)', type: 'n8n-nodes-base.webhook', typeVersion: 2, position: [0, 900], webhookId: 'c2d4e6f8-1a2b-4c3d-9e8f-abcdefabcdef',
+    parameters: { httpMethod: 'GET', path: 'kolmar-inquiry-version', responseMode: 'responseNode', options: {} } },
+  { id: uid(), name: '버전 응답', type: 'n8n-nodes-base.respondToWebhook', typeVersion: 1.1, position: [260, 900],
+    parameters: { respondWith: 'json', responseBody: JSON.stringify({ build: BUILD }), options: {} } },
+  postNode('실행 완료 통보', `${HELPER}/api/run/complete`, '={{ JSON.stringify($json) }}', [4980, 560]),
+
+  // ⑧ 실제 메일 발송: 영업 담당자가 메일함에서 [승인·전달]을 누르면 보조 서버가 이 웹훅을 부른다 (자동 발송 없음)
+  sticky('## ⑧ 담당자 메일 발송\n영업 담당자 **승인 후에만** 보조 서버가 호출.\nSMTP(Gmail)로 담당자에게 실제 발송하고 결과(messageId·오류)를 돌려준다.', [-60, 1040], 860, 300, 3),
+  { id: uid(), name: '발송 요청 (웹훅)', type: 'n8n-nodes-base.webhook', typeVersion: 2, position: [0, 1160], webhookId: 'd3e5f7a9-2b4c-4d6e-8f01-23456789abcd',
+    parameters: { httpMethod: 'POST', path: 'kolmar-send', responseMode: 'responseNode', options: {} } },
+  { id: uid(), name: '담당자 메일 발송 (SMTP)', type: 'n8n-nodes-base.emailSend', typeVersion: 2.1, position: [260, 1160],
+    parameters: {
+      fromEmail: '={{ $json.body.from }}', toEmail: '={{ $json.body.to }}', subject: '={{ $json.body.subject }}',
+      emailFormat: 'html', html: '={{ $json.body.html }}',
+      options: { ccEmail: '={{ $json.body.cc || "" }}', appendAttribution: false },
+    },
+    credentials: { smtp: { id: 'KolmaSmtp01', name: '알림 발송 SMTP' } },
+    onError: 'continueRegularOutput' },
+  { id: uid(), name: '발송 결과 응답', type: 'n8n-nodes-base.respondToWebhook', typeVersion: 1.1, position: [520, 1160],
+    parameters: { respondWith: 'json', options: {},
+      responseBody: '={{ JSON.stringify({ ok: !$json.error && !!$json.messageId, messageId: $json.messageId || "", accepted: $json.accepted || [], rejected: $json.rejected || [], error: $json.error ? ($json.error.message || JSON.stringify($json.error)) : "" }) }}' } },
+];
+
+// OpenAI 인증: n8n 자격 증명(Header Auth)을 참조 — 키는 n8n DB에 암호화 저장되고 워크플로우 JSON에는 들어가지 않는다.
+// 자격 증명은 scripts/setup-n8n.js 가 .env 의 OPENAI_API_KEY 로 생성한다.
+const ai = nodes.find((n) => n.name === 'OpenAI 분석');
+ai.parameters.authentication = 'genericCredentialType';
+ai.parameters.genericAuthType = 'httpHeaderAuth';
+ai.credentials = { httpHeaderAuth: { id: 'KolmaOpenAIKey01', name: 'OpenAI API 키 (Header Auth)' } };
+
+const link = (...names) => names.map((n) => ({ node: n, type: 'main', index: 0 }));
+const connections = {
+  '메일 도착 (Gmail IMAP)': { main: [link('수신 메일 변환 (IMAP)')] },
+  '수신 메일 변환 (IMAP)': { main: [link('수신 메일 등록 (보조 서버)')] },
+  '수신 메일 등록 (보조 서버)': { main: [link('1차 정제')] },
+  '수동 실행': { main: [link('메일 수신 (메일함 조회)')] },
+  '웹훅 (대시보드 실행)': { main: [link('메일 수신 (메일함 조회)')] },
+  '메일 수신 (메일함 조회)': { main: [link('1차 정제')] },
+  '1차 정제': { main: [link('정제 제외 대상?')] },
+  '정제 제외 대상?': { main: [link('제외 기록'), link('첨부 스캔')] }, // true=제외, false=통과
+  '제외 기록': { main: [link('제외 결과 저장')] },
+  '첨부 스캔': { main: [link('AI 요청 구성')] },
+  'AI 요청 구성': { main: [link('OpenAI 키 설정됨?')] },
+  'OpenAI 키 설정됨?': { main: [link('OpenAI 분석'), link('대체 분석 (규칙 기반)')] },
+  'OpenAI 분석': { main: [link('AI 응답 파싱')] },
+  'AI 응답 파싱': { main: [link('신호등·우선순위 판정')] },
+  '대체 분석 (규칙 기반)': { main: [link('신호등·우선순위 판정')] },
+  '신호등·우선순위 판정': { main: [link('초안 생성')] },
+  '초안 생성': { main: [link('고객 테이블 준비')] },
+  '담당자 알림 생성': { main: [link('결과 저장 (영업 검토 대기)')] },
+  '고객 테이블 준비': { main: [link('이력 테이블 준비')] },
+  '이력 테이블 준비': { main: [link('기존 고객 목록 (시드)')] },
+  '기존 고객 목록 (시드)': { main: [link('시드 반영')] },
+  '시드 반영': { main: [link('고객 목록 조회')] },
+  '고객 목록 조회': { main: [link('문의 이력 조회')] },
+  '문의 이력 조회': { main: [link('고객 구분 판정')] },
+  '고객 구분 판정': { main: [link('문의 이력 기록', '담당자 알림 생성')] },
+  '결과 저장 (영업 검토 대기)': { main: [link('실행 완료 집계')] },
+  '실행 완료 집계': { main: [link('실행 완료 통보')] },
+  '버전 확인 (웹훅)': { main: [link('버전 응답')] },
+  '발송 요청 (웹훅)': { main: [link('담당자 메일 발송 (SMTP)')] },
+  '담당자 메일 발송 (SMTP)': { main: [link('발송 결과 응답')] },
+};
+
+const workflow = {
+  id: 'KolmaInquiryAI01',
+  name: '고객 문의 메일 자동 분석 (제형 개발·용기 소싱)',
+  active: false,
+  nodes,
+  connections,
+  settings: { executionOrder: 'v1', saveManualExecutions: true },
+  pinData: {},
+  meta: { templateCredsSetupCompleted: true, build: BUILD },
+  tags: [],
+};
+
+const out = path.join(__dirname, 'workflow.json');
+fs.writeFileSync(out, JSON.stringify(workflow, null, 2), 'utf8');
+fs.writeFileSync(path.join(__dirname, 'build-id.txt'), BUILD);
+console.log('워크플로우 생성:', path.relative(process.cwd(), out), `(노드 ${nodes.length}개, 빌드 ${BUILD})`);
