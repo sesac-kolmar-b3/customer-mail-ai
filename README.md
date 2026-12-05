@@ -12,7 +12,15 @@ AI와 작업한다면 **[AI 작업 시작 프롬프트](docs/ai-start-prompt.md)
 
 **[이슈 기반 개인별 상세 작업 지침](docs/planning/team-guides/index.html)**: [임익화](docs/planning/team-guides/im-ikhwa.html) · [이가영](docs/planning/team-guides/lee-gayeong.html) · [이주은](docs/planning/team-guides/lee-jueun.html). 각 이슈의 준비 입력·작업 순서·완료 기준·검증·인계를 담은 HTML입니다. clone한 폴더에서 브라우저로 열면 됩니다.
 
+**[시나리오 자동 재생 데모](mockup/scenario-demo.html)**: 사례 버튼을 누르면 수신·고객 대조부터 분석·저장·신호등별 행동까지 화면과 설명이 단계별로 바뀝니다. 실제 발송과 API 호출은 없는 합성 시연입니다. [시연 정합성 보고서](docs/planning/scenario-demo-audit.md)에서 확인한 단계와 결과를 볼 수 있습니다.
+
 ## 기준과 일정
+
+**[개발용 상세기획 HTML](docs/planning/detailed-spec.html)**: 신호등 판정, 색별 영업 알림, 품목별 보완·승인, 데이터 계약, 화면·권한·오류 처리와 인수 시험을 정의합니다. 본문 검색·구현 단계 필터·인쇄를 지원하며, 이번 구현·HTML 목업·운영 확장을 구분합니다.
+
+**[고객 문의 메일 처리 순서도 · 원점 재검토안](docs/planning/decision-flow-reset.html)**: 의뢰 연결부터 품목별 승인까지, 보류 사유와 담당자의 다음 행동을 기준으로 그린 회의 초안입니다.
+
+**[의사결정 순서도](docs/planning/decision-flow.html)** · **[회의용 결정표](docs/planning/decision-meeting.html)** · **[회의 전 정리표](docs/planning/meeting-alignment.md)**: 최신 시연의 기준과 32개 안건의 대안을 비교하고, 합의·보류·새 제안을 기록할 수 있습니다. 결정표는 현재 브라우저에 저장되며, 회의 기록을 내려받아 공유할 수 있습니다.
 
 [Projects 보드](https://github.com/orgs/sesac-kolmar-b3/projects/1) · [Issues](https://github.com/sesac-kolmar-b3/customer-mail-ai/issues) · [마일스톤](https://github.com/sesac-kolmar-b3/customer-mail-ai/milestones)
 
