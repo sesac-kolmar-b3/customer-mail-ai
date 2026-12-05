@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>고객 문의 메일 · 회의용 결정표</title>
+  <link rel="stylesheet" href="decisions.css">
+  <script src="decision-agenda.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 바로가기</a>
+  <header class="top" id="top">
+    <div class="frame">
+      <div class="topline"><span>고객 문의 메일 분석 AI</span><nav class="actions" aria-label="관련 문서"><a href="decision-flow.html">의사결정 순서도</a><a href="detailed-spec.html">상세기획</a><a href="../../mockup/scenario-demo.html">화면 시연</a></nav></div>
+      <div class="heading"><div><h1>회의용 결정표</h1><p>상황을 읽고, 대안을 비교하고, 합의할 수 있는 것부터 기록합니다.</p></div><span class="tag">브레인스토밍</span></div>
+    </div>
+  </header>
+  <div class="frame intro">
+    <p class="note">‘시연 기준’과 ‘상세기획 초안’은 비교할 기본안입니다. 의견이 다르면 다른 선택지나 새 제안을 기록하세요. 근거가 더 필요하면 보류하고 확인 담당과 기한을 정하세요. <a href="meeting-alignment.md">회의 전 정리표</a></p>
+    <p class="references" aria-label="회의에서 먼저 볼 안건">
+      <strong>먼저 볼 안건</strong><a href="#d29">고객 대조</a><a href="#d30">경로별 분석·저장</a><a href="#d31">LLM·코드 역할</a><a href="#d13">빨강 판정</a><a href="#d16">알림</a><a href="#d19">보완</a><a href="#d32">실제 파일 위치</a>
+    </p>
+  </div>
+  <div class="frame layout">
+    <nav class="index meeting-index" aria-label="회의 안건 목차">
+      <h2>안건 찾기</h2>
+      <input id="search" type="search" aria-label="안건 제목이나 상황 검색" placeholder="예: 노랑, D16, 담당">
+      <div id="index"></div>
+    </nav>
+    <main id="main">
+      <section class="section" aria-label="전체 회의 진행">
+        <div class="section-body filters">
+          <div class="stats" id="stats" aria-live="polite"></div>
+          <div class="actions no-print"><label for="filter" class="muted">상태</label><select id="filter"><option value="all">전체 안건</option><option value="pending">미논의</option><option value="discussing">논의 중</option><option value="held">보류</option><option value="agreed">합의</option></select><button type="button" id="export">회의 기록 받기</button></div>
+          <p class="status wide" id="storage" role="status">이 브라우저에만 저장됩니다. 회의가 끝나면 기록을 내려받아 공유하세요.</p>
+        </div>
+      </section>
+      <div id="meeting"></div>
+      <p id="empty" class="empty" hidden>이 조건에 맞는 안건이 없습니다. 검색어나 상태 필터를 바꿔 보세요.</p>
+      <p id="load-error" class="empty" hidden>안건 데이터를 읽지 못했습니다. 이 파일과 <code>decision-agenda.js</code>를 같은 폴더에 두고 다시 여세요.</p>
+      <noscript><p class="empty">결정표를 사용하려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>
+    </main>
+  </div>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const groups = window.decisionAgenda;
+      if (!groups) { document.querySelector('#load-error').hidden = false; return; }
+      const statuses = { pending: '미논의', discussing: '논의 중', held: '보류', agreed: '합의' };
+      const fields = { own: '새 제안', memo: '논의 내용·합의 근거', follow: '추가 확인·다음 행동', owner: '담당', due: '기한' };
+      const items = groups.flatMap(([, group, rows]) => rows.map(item => ({ group, item })));
+      const meeting = document.querySelector('#meeting');
+      const index = document.querySelector('#index');
+      const search = document.querySelector('#search');
+      const filter = document.querySelector('#filter');
+      const storage = document.querySelector('#storage');
+      const key = 'customer-mail-ai:decision-meeting:v1';
+      const records = new Map();
+      let selected = '';
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(key)) || {}; }
+      catch { storage.textContent = '이전 회의 기록을 읽지 못했습니다. 회의 내용을 내려받아 보관하세요.'; }
+
+      function hasChoice(record) {
+        return record.choice !== '' && (record.choice !== 'own' || !!record.own.trim());
+      }
+
+      for (const { item: [id, , , , , options] } of items) {
+        const source = saved[id] || {};
+        const record = Object.fromEntries(Object.keys(fields).map(field => [field, typeof source[field] === 'string' ? source[field] : '']));
+        record.choice = [...options.map((_, option) => String(option)), 'own'].includes(source.choice) ? source.choice : '';
+        record.status = Object.hasOwn(statuses, source.status) ? source.status : 'pending';
+        if (record.status === 'agreed' && !hasChoice(record)) record.status = 'discussing';
+        records.set(id, record);
+      }
+
+      function persist() {
+        try { localStorage.setItem(key, JSON.stringify(Object.fromEntries(records))); }
+        catch { storage.textContent = '이 환경에서는 자동 저장할 수 없습니다. 페이지를 닫기 전에 회의 기록을 내려받으세요.'; }
+      }
+
+      function visibleItems() {
+        const query = search.value.trim().toLowerCase();
+        return items.filter(({ group, item: [id, title, scenario, refs, , options] }) =>
+          (filter.value === 'all' || records.get(id).status === filter.value || id === selected) &&
+          [`d${id}`, group, title, scenario, refs.join(' '), options.map(option => option[0]).join(' ')].join(' ').toLowerCase().includes(query));
+      }
+
+      function drawIndex(visible) {
+        index.innerHTML = groups.map(([, name]) => {
+          const links = visible.filter(entry => entry.group === name).map(({ item: [id, title] }) => `<li><a href="#d${id}"${id === selected ? ' aria-current="location"' : ''}><span class="step-id">D${id}</span> ${title}</a></li>`).join('');
+          return links ? `<p class="group-link">${name}</p><ol class="agenda-links">${links}</ol>` : '';
+        }).join('');
+        const counts = [...records.values()].reduce((total, record) => (total[record.status]++, total), { pending: 0, discussing: 0, held: 0, agreed: 0 });
+        document.querySelector('#stats').innerHTML = [['전체', items.length], ...Object.entries(statuses).map(([value, title]) => [title, counts[value]])].map(([title, count]) => `<span>${title} <strong>${count}</strong></span>`).join('');
+      }
+
+      function render(requested = selected) {
+        const visible = visibleItems();
+        const position = Math.max(0, visible.findIndex(({ item }) => item[0] === requested));
+        document.querySelector('#empty').hidden = !!visible.length;
+        if (!visible.length) { selected = ''; meeting.replaceChildren(); drawIndex(visible); return; }
+        const { group, item: [id, title, scenario, refs, demo, options, firstOptionLabel = '상세기획 초안'] } = visible[position];
+        selected = id;
+        drawIndex(visible);
+        const record = records.get(id);
+        meeting.innerHTML = `
+          <section class="section" aria-labelledby="topic">
+            <header class="section-head"><p>${group} · 목록 ${position + 1} / ${visible.length}</p></header>
+            <article class="agenda" data-agenda="d${id}">
+              <div class="agenda-title"><div><span class="step-id">D${id}</span><h3 id="topic" tabindex="-1">${title}</h3></div><span class="tag" id="status-label" data-status="${record.status}">${statuses[record.status]}</span></div>
+              <p class="scenario">${scenario}</p>
+              <div class="references"><a href="decision-flow.html#d${id}">이 분기 보기</a>${demo ? `<a href="../../mockup/scenario-demo.html?scenario=${demo}">화면 시연</a>` : ''}<span>근거</span>${refs.map(ref => `<a href="detailed-spec.html#${ref}">${/^[a-z]/.test(ref) ? '관련 장' : ref}</a>`).join('')}</div>
+              <fieldset class="options"><legend>비교할 처리안</legend>
+                ${options.map(([label, outcome, gain, cost], option) => `<div class="option"><label><input type="radio" name="choice" value="${option}"><span>${label}${option === 0 ? ` <span class="tag">${firstOptionLabel}</span>` : ''}</span></label>${Array.isArray(outcome) ? `<ul>${outcome.map(([condition, result]) => `<li><strong>${condition}</strong> → ${result}</li>`).join('')}</ul>` : `<p>${outcome}</p>`}<p class="tradeoff"><span><strong>좋은 점</strong> ${gain}</span><span><strong>검토할 점</strong> ${cost}</span></p></div>`).join('')}
+                <div class="option"><label><input type="radio" name="choice" value="own"><span>팀에서 새 처리안을 제안한다</span></label><label class="own" for="own"><span class="muted">새 제안의 조건과 행동</span><textarea id="own" data-field="own" placeholder="예: 납기가 임박한 노랑은 바로 알리고 나머지는 오후에 묶어서 보낸다."></textarea></label></div>
+              </fieldset>
+              <div class="record">
+                <label>회의 상태<select id="decision-status" aria-describedby="message">${Object.entries(statuses).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>
+                <button type="button" id="clear-choice" class="no-print">선택 해제</button>
+                <p class="message wide" id="message" role="status" hidden></p>
+                <label class="wide">${fields.memo}<textarea data-field="memo" placeholder="이 안을 고른 이유 또는 의견이 갈린 지점을 적습니다."></textarea></label>
+                <label class="wide">${fields.follow}<textarea data-field="follow" placeholder="보류한 경우 다음 회의 전에 확인할 조건을 적습니다."></textarea></label>
+                <label>${fields.owner}<input type="text" data-field="owner"></label><label>${fields.due}<input type="date" data-field="due"></label>
+              </div>
+            </article>
+            <div class="next-stage actions no-print">
+              ${visible[position - 1] ? `<a href="#d${visible[position - 1].item[0]}">← 이전 안건</a>` : ''}
+              ${visible[position + 1] ? `<a href="#d${visible[position + 1].item[0]}">다음 안건 →</a>` : ''}
+            </div>
+          </section>`;
+        const active = index.querySelector('[aria-current]');
+        if (active && index.scrollHeight > index.clientHeight) index.scrollTop += active.getBoundingClientRect().top - index.getBoundingClientRect().top - index.clientHeight / 2;
+        for (const input of meeting.querySelectorAll('[data-field]')) input.value = record[input.dataset.field];
+        for (const radio of meeting.querySelectorAll('[name=choice]')) radio.checked = radio.value === record.choice;
+        meeting.querySelector('#decision-status').value = record.status;
+        meeting.querySelector('#clear-choice').disabled = !record.choice;
+      }
+
+      function update(message = '') {
+        const record = records.get(selected);
+        const label = meeting.querySelector('#status-label');
+        label.textContent = statuses[record.status];
+        label.dataset.status = record.status;
+        meeting.querySelector('#decision-status').value = record.status;
+        meeting.querySelector('#clear-choice').disabled = !record.choice;
+        const hint = meeting.querySelector('#message');
+        hint.textContent = message;
+        hint.hidden = !message;
+        drawIndex(visibleItems());
+        persist();
+      }
+
+      function changeChoice(record, value) {
+        record.choice = value;
+        const wasAgreed = record.status === 'agreed';
+        if (record.status === 'pending' || wasAgreed) record.status = 'discussing';
+        update(wasAgreed ? '처리안이 바뀌어 논의 중으로 돌렸습니다. 확인한 뒤 다시 합의로 표시하세요.' : '');
+      }
+
+      meeting.addEventListener('input', event => {
+        const { field } = event.target.dataset;
+        if (!field) return;
+        const record = records.get(selected);
+        record[field] = event.target.value;
+        if (field === 'own' && record.choice === 'own' && record.status === 'agreed') changeChoice(record, 'own');
+        else persist();
+      });
+
+      meeting.addEventListener('change', event => {
+        const record = records.get(selected);
+        if (event.target.name === 'choice') changeChoice(record, event.target.value);
+        if (event.target.id === 'decision-status') {
+          const next = event.target.value;
+          if (next === 'agreed' && !hasChoice(record)) { update('합의 전에 처리안을 고르세요. 새 제안을 골랐다면 조건과 행동도 적어 주세요.'); return; }
+          record.status = next;
+          update();
+        }
+      });
+
+      meeting.addEventListener('click', event => {
+        if (event.target.id !== 'clear-choice') return;
+        for (const radio of meeting.querySelectorAll('[name=choice]')) radio.checked = false;
+        changeChoice(records.get(selected), '');
+        meeting.querySelector('[name=choice]').focus();
+      });
+
+      function fromHash() {
+        const id = location.hash.match(/^#d(\d{2})$/)?.[1];
+        if (!records.has(id)) return;
+        if (!visibleItems().some(({ item }) => item[0] === id)) { search.value = ''; filter.value = 'all'; }
+        render(id);
+        meeting.querySelector('#topic')?.focus({ preventScroll: true });
+        document.querySelector('#main').scrollIntoView({ block: 'start' });
+      }
+
+      search.addEventListener('input', () => render());
+      filter.addEventListener('change', () => { const previous = selected; selected = ''; render(previous); });
+      window.addEventListener('hashchange', fromHash);
+      document.addEventListener('click', event => {
+        const link = event.target.closest('a[href^="#d"]');
+        if (!link || link.hash !== location.hash || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        fromHash();
+      });
+      render(location.hash.match(/^#d(\d{2})$/)?.[1]);
+      if (location.hash) fromHash();
+
+      document.querySelector('#export').addEventListener('click', () => {
+        const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+        const recorded = items.filter(({ item: [id] }) => {
+          const record = records.get(id);
+          return record.status !== 'pending' || record.choice || Object.keys(fields).some(field => record[field].trim());
+        });
+        const content = [`# 고객 문의 메일 분석 AI · 회의 기록\n\n기록일: ${date} (한국 시간)\n비교 기준: 상세기획 v1.0`,
+          ...(recorded.length ? recorded.map(({ group, item: [id, title, , refs, , options] }) => {
+            const record = records.get(id);
+            const choice = record.choice === 'own' ? '팀에서 새로 제안한 안' : options[Number.parseInt(record.choice, 10)]?.[0] || '선택 없음';
+            return [`## D${id} ${title}`, `- 단계: ${group}`, `- 상태: ${statuses[record.status]}`, `- 처리안: ${choice}`, `- 참고: ${refs.join(', ')}`, ...Object.entries(fields).filter(([field]) => record[field].trim()).map(([field, label]) => `- ${label}: ${record[field].trim().replaceAll('\n', '\n  ')}`)].join('\n');
+          }) : ['아직 기록한 안건이 없습니다.'])].join('\n\n');
+        const url = URL.createObjectURL(new Blob([content + '\n'], { type: 'text/markdown;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `회의-의사결정-${date}.md`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+    });
+  </script>
+</body>
+</html>
