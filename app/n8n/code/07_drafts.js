@@ -52,12 +52,12 @@ return $input.all().map((it) => {
   // 고객 회신 본문에는 원 메일 제목을 넣지 않는다 (2026-12-04 사용자 결정)
   const topicKo = '보내주신 문의 메일';
   // ── 제목 템플릿 (2026-12-04 확정) ──
-  //  담당자 전달: [고객사] 고객사로부터 [문의유형] 문의 전달드립니다
+  //  담당자 전달: [고객사] 고객사로부터 문의유형 문의 요약 내용 전달드립니다 (문의유형은 대괄호 없이 — 2026-12-07 변경)
   //  고객 회신:   {회신 목적} 관련 회신드립니다
   //    (추가 정보 확인 요청 / 첨부파일 / 희망 일정 확인 / 문의 접수 확인)
   const typeOk = e && e['문의유형'] && !/^\(/.test(e['문의유형']) ? e['문의유형'] : '';
   const company = e && ok(e['고객사명']) ? e['고객사명'] : (m.from.email || '고객');
-  const staffSubj = () => `[${company}] 고객사로부터 [${typeOk || '문의유형 확인 필요'}] 문의 전달드립니다`;
+  const staffSubj = () => `[${company}] 고객사로부터 ${typeOk || '문의유형 확인 필요'} 문의 요약 내용 전달드립니다`;
   const SUBJ = { '희망 일정 확인 요청': '희망 일정 확인', '추가 정보 확인 요청': '추가 정보 확인 요청', '문의 접수 확인': '문의 접수 확인', '첨부파일 재전송 요청': '첨부파일' };
   const reSubj = (purpose) => `${SUBJ[purpose] || purpose} 관련 회신드립니다`;
 
@@ -108,13 +108,11 @@ return $input.all().map((it) => {
     };
   } else if (toStaff) {
     // 담당자 전달 요약 (초록, 또는 고객에게 물을 항목이 없는 노랑 — 예: 고객이 내용물 미정이라고 밝힘)
-    // 노랑이면 미확정 항목을 담당자가 알 수 있게 함께 적는다
-    const pending = j.signal === '노랑' ? `\n\n■ 미확정 항목 (고객에게 묻지 않음): ${j.missing.map((k) => `${k} ${e[k] || ''}`.trim()).join(', ')}` : '';
     draft = {
       kind: '담당자 전달 요약',
       to: '',
       subject: staffSubj(),
-      bodyKo: `■ AI 요약 3줄\n${m.summary.map((s, i) => `${i + 1}. ${s}`).join('\n')}${pending}\n\n■ 우선순위: ${j.priority.level} — ${j.priority.basis}\n\n고객 메일 원문과 첨부파일은 아래에 함께 전달됩니다.`,
+      bodyKo: `■ 요약 3줄\n${m.summary.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
       bodyCustomer: '',
     };
   } else if (j.signal === '노랑') {
