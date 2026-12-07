@@ -80,26 +80,45 @@ function readBody(req) {
 // ── 영업 담당자 검토 (승인·전달 / 고객 회신 발송) ──
 // 자동 전달·자동 발송은 없다. 아래 API는 영업 담당자가 화면에서 버튼을 눌렀을 때만 호출된다. 실제 메일은 보내지 않는다(발송 시뮬레이션).
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-function editedForwardHtml(r, body) {
-  return `<div style="font-family:'Malgun Gothic',Apple SD Gothic Neo,sans-serif;font-size:14px;color:#202124;max-width:760px">
-  <div style="padding:10px 14px;border-radius:8px;background:#e6f4ea;border-left:6px solid #1e8e3e;font-size:12px;color:#155c2e">영업 담당자가 내용을 확인·수정해 전달한 문의입니다.</div>
-  <div style="white-space:pre-wrap;line-height:1.7;margin:16px 0">${escHtml(body)}</div>
-  <h3 style="margin:24px 0 8px;font-size:15px">📨 고객 메일 원문</h3>
-  <div style="padding:12px;background:#f8f9fa;border-radius:8px;font-size:13px">
-    <div style="color:#5f6368">제목: ${escHtml(r.subject || '(제목 없음)')}<br>보낸 사람: ${escHtml(r.from.raw || r.from.email)}<br>수신(KST): ${escHtml(r.receivedAt)}<br>첨부: ${escHtml((r.declaredAttachments || []).join(', ') || '없음')}</div>
-    <hr style="border:none;border-top:1px solid #e0e0e0"><div style="white-space:pre-wrap">${escHtml(r.body || '(본문 없음)')}</div>
-  </div>${attachmentsHtml(r)}</div>`;
+// 담당자 전달 메일: 화면의 '담당자 전달 승인 대기' 카드에 보이는 모습 그대로 보낸다 (고치지 않고 승인해도, 고친 뒤 승인해도 같은 형식)
+const initialOf = (name) => (String(name || '?').replace(/^\(.*?:\s*/, '').trim()[0] || '?').toUpperCase();
+const colorOf = (v) => { let h = 0; for (const c of String(v)) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h}, 45%, 45%)`; };
+function forwardHtml(r, body, base = '') {
+  const who = r.from.name || r.from.email;
+  const to = (r.to && (r.to.raw || r.to.email)) || '';
+  return `<div style="font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-size:14px;color:#1c1b29;max-width:760px">
+  <div style="white-space:pre-wrap;line-height:1.7;margin:4px 0 18px">${escHtml(body)}</div>
+  <div style="font-size:12px;font-weight:700;color:#a09fb2;margin:0 0 8px 2px">[고객사 메일 원문]</div>
+  <div style="background:#f7f7fa;border-radius:12px;padding:16px 18px 18px">
+    <div style="font-size:16px;font-weight:700;margin-bottom:14px">${escHtml(r.subject || '(제목 없음)')}</div>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin-bottom:12px"><tr>
+      <td style="width:46px;vertical-align:top"><div style="width:34px;height:34px;border-radius:50%;background:${colorOf(r.from.email)};color:#fff;font-weight:700;font-size:14px;line-height:34px;text-align:center">${escHtml(initialOf(who))}</div></td>
+      <td style="vertical-align:top;font-size:13px"><b style="font-size:14px">${escHtml(who)}</b> <span style="color:#6b6a7e;font-size:12px">&lt;${escHtml(r.from.email)}&gt;</span><div style="color:#6b6a7e;font-size:12px;margin-top:2px">받는 사람: ${escHtml(to)}</div></td>
+      <td style="vertical-align:top;text-align:right;white-space:nowrap;color:#6b6a7e;font-size:12px">${escHtml(r.receivedAt || '')} (KST)</td>
+    </tr></table>
+    <div style="white-space:pre-wrap;line-height:1.75;font-size:13.5px;padding-left:46px;word-break:break-word">${escHtml(r.body || '(본문 없음)')}</div>
+    ${translationHtml(r)}${attachmentCardsHtml(r, base)}
+  </div></div>`;
 }
-// 고객이 보낸 원본 첨부 (프로토타입: 보조 서버 파일 링크, 이미지는 미리보기)
-function attachmentsHtml(r) {
+// 외국어 메일이면 원문 아래 한국어 번역(AI)을 붙인다 — 담당자가 받은 메일에서 바로 읽을 수 있게
+function translationHtml(r) {
+  const tr = r.analysis && r.analysis.translation_ko;
+  if (!(r.language && r.language.needsTranslation) || !tr || !(tr.body || tr.subject)) return '';
+  return `<div style="margin:14px 0 0 46px;padding:12px 14px;border-radius:10px;background:#eef3fe;font-size:13px"><div style="font-size:11.5px;font-weight:700;color:#3b5bdb;margin-bottom:6px">🌐 한국어 번역 · AI</div>${tr.subject ? `<b>${escHtml(tr.subject)}</b>` : ''}<div style="white-space:pre-wrap;line-height:1.7;margin-top:6px">${escHtml(tr.body || '')}</div></div>`;
+}
+// 첨부: 화면의 첨부 카드처럼 (누르면 파일이 열린다 — 메일 프로그램에서도 열리도록 서버 주소를 붙인 링크)
+function attachmentCardsHtml(r, base = '') {
   const scan = (r.attachmentScan && r.attachmentScan.results) || [];
-  const items = (r.attachments || []).map((a, i) => {
-    const s = scan[i] || {}; const ok = s.status === '정상';
-    const href = `/api/attachment/${encodeURIComponent(a.storedFile)}`;
-    const img = ok && a.hasImage ? `<div style="margin-top:6px"><img src="${href}" alt="" style="max-width:320px;max-height:240px;border:1px solid #e0e0e0;border-radius:6px"></div>` : '';
-    return `<li style="margin-bottom:6px">📎 <a href="${href}" target="_blank" style="color:#1a73e8">${escHtml(a.name)}</a> <span style="color:#5f6368">(${(a.size / 1024).toFixed(0)}KB)</span>${ok ? '' : ` — <b style="color:#c5221f">열람 불가: ${escHtml(s.issue || s.status)}</b>`}${img}</li>`;
+  const icon = (ext) => ({ pdf: '📕', xlsx: '📗', docx: '📘', zip: '🗜', jpg: '🖼', jpeg: '🖼', png: '🖼' }[ext] || '📄');
+  const cards = (r.attachments || []).map((a, i) => {
+    const st = scan[i] || {}; const ok = !st.status || st.status === '정상';
+    const href = `${base}/api/attachment/${encodeURIComponent(a.storedFile)}`;
+    return `<a href="${href}" target="_blank" style="display:inline-block;width:210px;margin:0 10px 10px 0;border:1px solid #ecebf3;border-radius:10px;background:#fff;text-decoration:none;color:#1c1b29;vertical-align:top;overflow:hidden">
+      <div style="height:64px;line-height:64px;text-align:center;font-size:28px;background:#f4f6fa">${ok ? icon(a.ext) : '🔒'}</div>
+      <div style="padding:7px 10px 2px;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(a.name)}</div>
+      <div style="padding:0 10px 8px;font-size:11.5px">${ok ? `<span style="color:#1d7a3d;font-weight:700">정상</span> <span style="color:#a09fb2">${(a.size / 1024).toFixed(0)}KB</span>` : `<span style="color:#bf2b23;font-weight:700">${escHtml(st.status)} · ${escHtml(st.issue || '')}</span>`}</div></a>`;
   }).join('');
-  return items ? `<h3 style="margin:24px 0 8px;font-size:15px">📎 첨부파일 (고객이 보낸 원본)</h3><ul style="margin:0;padding-left:20px;list-style:none">${items}</ul>` : '';
+  return cards ? `<div style="margin:14px 0 0 46px">${cards}</div>` : '';
 }
 function findForReview(id, type) {
   const r = state.results.find((x) => x.id === id && !x.excluded);
@@ -166,10 +185,10 @@ const routes = {
     if (r.review.status !== '승인 대기') return send(res, 409, { error: `이미 처리된 메일입니다 (${r.review.status}).` });
     const edited = typeof b.body === 'string' && b.body.trim();
     const now = new Date().toISOString();
-    if (edited) {
-      r.notification.subject = String(b.subject || r.notification.subject).trim();
-      r.notification.html = editedForwardHtml(r, b.body);
-    }
+    // 고치지 않고 승인해도, 고친 뒤 승인해도 화면 카드와 같은 형식 (본문: 고친 내용 또는 AI 요약 초안)
+    if (edited) r.notification.subject = String(b.subject || r.notification.subject).trim();
+    const base = req.headers.host ? `${String(req.headers['x-forwarded-proto'] || 'http').split(',')[0]}://${req.headers.host}` : '';
+    r.notification.html = forwardHtml(r, edited ? b.body : ((r.draft && r.draft.bodyKo) || (r.summary || []).join('\n')), base);
     r.notification.sentAt = now;
     const who = edited ? '영업 담당자 수정 후 전달' : '영업 담당자 승인 후 전달';
     const sent = await sendViaN8n(r.notification);
@@ -205,6 +224,21 @@ const routes = {
     if (isDate) r.review = { ...r.review, dateReply: done }; else r.review = done;
     save();
     send(res, 200, { ok: true, result: r });
+  },
+  // 별표: 담당자별로 서버에 저장해 어느 PC에서 열어도 같은 별표가 보인다 (state.stars = { S01: ['F02', ...] })
+  // 새 분석 실행(/api/run)이 결과를 비우면 별표도 함께 비워진다
+  'POST /api/star': async (req, res) => {
+    const b = await readBody(req);
+    const staff = String(b.staff || ''); const id = String(b.id || '');
+    if (!/^S\d{2}$/.test(staff)) return send(res, 400, { error: '담당자 값이 올바르지 않습니다.' });
+    if (!state.results.some((r) => r.id === id)) return send(res, 404, { error: '메일이 없습니다.' });
+    const stars = { ...(state.stars || {}) };
+    const set = new Set(stars[staff] || []);
+    if (b.on) set.add(id); else set.delete(id);
+    stars[staff] = [...set];
+    state.stars = stars;
+    save();
+    send(res, 200, { ok: true, staff, stars: stars[staff] });
   },
   'GET /api/export.xlsx': async (req, res) => {
     await writeXlsx();

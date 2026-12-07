@@ -5,7 +5,7 @@
 //        (희망 일정이 불명확하면 07_drafts.js가 고객 희망 일정 확인 회신 초안만 만든다 → 아래 고객 회신으로 처리)
 //  노랑·빨강 고객 회신: 영업 담당자(김지훈)에게만 — 고객 회신 초안 검토 요청
 //        → 고객 회신도 '승인 대기'. 영업 담당자가 [승인·전송] 또는 [수정 후 전송]해야 고객에게 간다.
-//  알림 메일 본문: 신호등·우선순위 + AI 3줄 요약 + (노랑·빨강) 회신 초안 + 메일 원문 + 원본 첨부. 추출값 표는 넣지 않는다.
+//  알림 메일 본문: 신호등 + AI 3줄 요약 (우선순위는 넣지 않음 — 2026-12-07) + (노랑·빨강) 회신 초안 + 메일 원문 + 원본 첨부. 추출값 표는 넣지 않는다.
 // 메일 클라이언트는 JS가 동작하지 않으므로 번역은 <details> 접기/펼치기로 넣는다.
 // 모드: Run Once for All Items
 
@@ -44,7 +44,7 @@ function html(m, to, heading) {
   const tr = m.analysis && m.analysis.translation_ko;
   const translation = m.language.needsTranslation
     ? (tr && (tr.body || tr.subject)
-      ? `<details style="margin-top:8px"><summary style="cursor:pointer;display:inline-block;padding:6px 14px;border-radius:6px;background:#1a73e8;color:#fff;font-weight:600">🌐 한국어 번역 보기</summary><div style="margin-top:8px;padding:12px;background:#e8f0fe;border-radius:6px"><b>${esc(tr.subject)}</b><br><br>${nl(tr.body)}</div></details>`
+      ? `<h3 style="margin:24px 0 8px;font-size:15px">🌐 한국어 번역 (AI)</h3><div style="padding:12px;background:#eef3fe;border-radius:8px;font-size:13px">${tr.subject ? `<b>${esc(tr.subject)}</b><br><br>` : ''}${nl(tr.body || '')}</div>`
       : '<p style="color:#5f6368;font-size:12px">※ 번역은 OpenAI 분석 모드에서 제공됩니다.</p>')
     : '';
   const custBlock = (cd, label) => (!cd || !cd.to ? '' : `
@@ -62,13 +62,12 @@ function html(m, to, heading) {
     <div style="font-size:18px;font-weight:700;margin-top:4px">${esc(heading)}</div>
     <div style="margin-top:8px">
       <span style="display:inline-block;padding:2px 10px;border-radius:12px;background:${fg};color:#fff;font-weight:700">● ${esc(j.signal)}</span>
-      <span style="display:inline-block;padding:2px 10px;border-radius:12px;border:1px solid ${pc};color:${pc};font-weight:700;margin-left:6px">우선순위 ${esc(j.priority.level)}</span>
       <span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#f1f3f4;margin-left:6px">${esc(e['문의유형'] || '')}</span>
       ${m.customer ? `<span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#eef3fe;color:#2a40a8;font-weight:700;margin-left:6px">👤 ${esc(m.customer.status)}</span>` : ''}
     </div>
-    <div style="font-size:12px;color:#5f6368;margin-top:6px">판정 사유: ${esc(j.reasons.join(' / '))}<br>우선순위 근거: ${esc(j.priority.basis)}${todayDday(j.priority)}${m.customer ? `<br>고객 구분 근거: ${esc(m.customer.basis)}` : ''}</div>
+    <div style="font-size:12px;color:#5f6368;margin-top:6px">판정 사유: ${esc(j.reasons.join(' / '))}${m.customer ? `<br>고객 구분 근거: ${esc(m.customer.basis)}` : ''}</div>
   </div>
-  <h3 style="margin:20px 0 8px;font-size:15px">📝 AI 요약 3줄</h3>
+  <h3 style="margin:20px 0 8px;font-size:15px">📝 요약 3줄</h3>
   <ol style="margin:0;padding-left:20px;line-height:1.7">${m.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
   ${draftBlock}
   <h3 style="margin:24px 0 8px;font-size:15px">📨 메일 원문 ${m.language.needsTranslation ? `(${esc(m.language.name)})` : ''}</h3>
@@ -107,7 +106,7 @@ return $input.all().map((it) => {
   const company = e['고객사명'] && !/^\(/.test(e['고객사명']) ? e['고객사명'] : (m.from.email || '');
   const heading = `${company} — ${subjKo || m.subjectTopic || '(제목 없음)'}`;
   // 알림 제목 템플릿
-  //  초록(담당자 전달): 07_drafts.js의 담당자 전달 제목 그대로 — [고객사] 고객사로부터 [문의유형] 문의 전달드립니다 — 요지
+  //  초록(담당자 전달): 07_drafts.js의 담당자 전달 제목 그대로 — [고객사] 고객사로부터 문의유형 문의 요약 내용 전달드립니다 — 요지
   //  노랑·빨강(영업 담당자 검토 요청): [고객사] 고객사로부터 [문의유형] 문의 — 고객 회신 승인 요청 (신호등 · 회신 목적)
   const purpose = (m.draft && m.draft.kind || '').replace(/^고객사\s*/, '') || (j.signal === '노랑' ? '정보 확인 요청' : '첨부 재전송 요청');
   const typeOk = e['문의유형'] && !/^\(/.test(e['문의유형']) ? e['문의유형'] : '문의유형 확인 필요';

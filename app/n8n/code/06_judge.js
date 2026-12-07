@@ -257,6 +257,8 @@ return $input.all().map((it) => {
   const productUndecided = (srcText.split(/[\n.。]/)).some((l) => PRODUCT_WORD.test(l) && UNDECIDED.test(l) && !/일정|날짜|납기|date|fecha/i.test(l));
   if (noBody && blank('제품\\s*분류') && category && !/^\(/.test(category)) { checks.push(`의뢰서 '제품 분류' 칸이 비어 있어 제품 분류 "${category}" → (누락)`); category = '(누락)'; }
   if ((!category || /^\(누락\)$/.test(category)) && productUndecided) category = '(누락: 내용물 미정)';
+  // AI가 '(누락: 내용물 미정)'이라 답해도 메일에 미정이라고 밝힌 문장이 없으면 그냥 누락 → 초안에서 고객에게 제품 품목을 묻는다 (예: F07)
+  if (/^\(누락:\s*내용물 미정\)$/.test(category || '') && !productUndecided) { checks.push('메일에 내용물 미정이라는 문장이 없어 제품 분류 "(누락: 내용물 미정)" → (누락)'); category = '(누락)'; }
 
   const extracted = {
     '수신일시': m.receivedAt || '(누락)',
