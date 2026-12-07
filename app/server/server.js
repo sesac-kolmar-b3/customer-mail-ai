@@ -33,7 +33,7 @@ async function sendViaN8n(n) {
   try {
     const r = await fetch(`${N8N_URL}/webhook/kolmar-send`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30000),
-      body: JSON.stringify({ from: `"콜마 문의 자동 분석" <${process.env.SMTP_USER.trim()}>`, to: to.map(fmtAddr).join(', '), cc: cc.map(fmtAddr).join(', '), subject: n.subject, html: n.html }),
+      body: JSON.stringify({ from: `"${String(n.fromName || '콜마 문의 자동 분석').replace(/"/g, '')}" <${process.env.SMTP_USER.trim()}>`, to: to.map(fmtAddr).join(', '), cc: cc.map(fmtAddr).join(', '), subject: n.subject, html: n.html }),
     });
     const j = await r.json().catch(() => ({ ok: false, error: `n8n 응답 ${r.status}` }));
     return { ok: !!j.ok, messageId: j.messageId || '', accepted: j.accepted || [], error: j.error || (j.ok ? '' : `n8n 응답 ${r.status}`) };
@@ -159,7 +159,7 @@ const routes = {
     if (!(await waitReady(90000))) return send(res, 503, { error: 'n8n이 아직 워크플로우를 불러오는 중입니다. 잠시 후 다시 실행하세요.' });
     // set: 'dataset'(기본) | 'holdout'(과적합 검증용 test_holdout/) — n8n이 /api/inbox/fetch로 메일을 가져갈 때 쓴다
     inboxSet = body.set === 'holdout' ? 'holdout' : 'dataset';
-    state = { run: { status: 'requested', requestedAt: new Date().toISOString(), noise: !!body.noise, set: inboxSet, trigger: 'dashboard' }, results: [] };
+    state = { run: { status: 'requested', requestedAt: new Date().toISOString(), noise: !!body.noise, set: inboxSet, trigger: 'dashboard' }, results: [], composed: state.composed || [] };
     save();
     try {
       // n8n 시작 직후에는 워크플로우 활성화가 끝나기 전까지 웹훅이 404를 낼 수 있어 잠시 재시도한다
@@ -240,6 +240,32 @@ const routes = {
     save();
     send(res, 200, { ok: true, staff, stars: stars[staff] });
   },
+  // 새 메일 쓰기: 초안과 별개로 담당자가 직접 쓰는 일반 메일. 보낸 메일은 state.composed에 남아 그 담당자의 보낸편지함에 보인다
+  //  실제 발송은 고객 회신과 같은 경로(n8n SMTP) — SMTP 미설정이거나 받는 주소가 모두 가상(.example 등)이면 발송 시뮬레이션
+  'POST /api/compose': async (req, res) => {
+    const b = await readBody(req);
+    const staff = String(b.staff || ''); const subject = String(b.subject || '').trim(); const body = String(b.body || '');
+    if (!/^S\d{2}$/.test(staff)) return send(res, 400, { error: '담당자 값이 올바르지 않습니다.' });
+    const parse = (v) => String(v || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).map((x) => {
+      const m = x.match(/^(.*?)<\s*([^<>\s]+@[^<>\s]+)\s*>$/) || x.match(/^()([^<>\s]+@[^<>\s]+)$/);
+      return m ? { name: m[1].replace(/"/g, '').trim(), email: m[2] } : { bad: x };
+    });
+    const to = parse(b.to); const cc = parse(b.cc);
+    const bad = [...to, ...cc].filter((x) => x.bad);
+    if (bad.length) return send(res, 400, { error: `이메일 주소 형식이 올바르지 않습니다: ${bad.map((x) => x.bad).join(', ')}` });
+    if (!to.length) return send(res, 400, { error: '받는 사람을 입력하세요.' });
+    if (!subject && !body.trim()) return send(res, 400, { error: '제목이나 본문을 입력하세요.' });
+    const fromName = String(b.fromName || '').slice(0, 40);
+    const html = `<div style="font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-size:14px;color:#1c1b29;white-space:pre-wrap;line-height:1.7;max-width:760px">${escHtml(body)}</div>`;
+    const sent = await sendViaN8n({ to, cc, subject, html, fromName });
+    const mail = {
+      id: `M${Date.now()}`, composed: true, staff, fromName, to, cc, subject, body, sentAt: new Date().toISOString(),
+      delivery: sent.skipped ? `발송 시뮬레이션 — ${sent.skipped}` : sent.ok ? `n8n SMTP 실제 발송 완료 (${sent.accepted.join(', ')})` : `실제 발송 실패: ${sent.error}`,
+    };
+    state.composed = [...(state.composed || []), mail];
+    save();
+    send(res, sent.ok === false && !sent.skipped ? 502 : 200, { ok: sent.ok !== false || !!sent.skipped, mail, error: sent.ok === false ? sent.error : '' });
+  },
   'GET /api/export.xlsx': async (req, res) => {
     await writeXlsx();
     res.writeHead(200, {
@@ -254,7 +280,7 @@ const routes = {
   'POST /api/inbox/fetch': async (req, res) => {
     const body = await readBody(req);
     const mails = await mailbox.loadInbox({ noise: !!body.noise, set: inboxSet });
-    state = { run: { status: 'running', startedAt: new Date().toISOString(), noise: !!body.noise, trigger: body.trigger || 'manual', executionId: body.executionId || null, received: mails.length }, results: [] };
+    state = { run: { status: 'running', startedAt: new Date().toISOString(), noise: !!body.noise, trigger: body.trigger || 'manual', executionId: body.executionId || null, received: mails.length }, results: [], composed: state.composed || [] };
     save();
     const llm = llmInfo();
     send(res, 200, mails.map((m) => ({ ...m, llm })));

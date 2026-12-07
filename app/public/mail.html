@@ -309,10 +309,10 @@
   #reader > .bar { border-bottom: 0; } /* 읽기 창 맨 위 줄(← F14 ‹ ›) 아래 실선 없음 */
   .rd h1 { font-size: 20px; font-weight: 700; color: var(--ink); letter-spacing: -.02em; line-height: 28px; margin: 6px 0 14px; }
   /* 3줄 요약: 시안의 Key Changes 상자처럼 — 판정별로 아주 옅은 색 + 왼쪽 색 띠 */
-  .ai { background: #f8f7fc; border: 1px solid var(--line); border-left: 4px solid #c9c6d6; border-radius: 12px; padding: 16px 20px 12px; color: var(--ink); }
-  .ai.s-초록 { background: #f2fbf6; border-color: #d3eedd; border-left-color: #2fb36b; }
-  .ai.s-노랑 { background: #fffaeb; border-color: #f6e6b4; border-left-color: #f2b316; }
-  .ai.s-빨강 { background: #fff4f5; border-color: #fad1d5; border-left-color: #e5484d; }
+  .ai { background: #f8f7fc; border: 0; border-radius: 12px; padding: 16px 20px 12px; color: var(--ink); }
+  .ai.s-초록 { background: #f2fbf6; }
+  .ai.s-노랑 { background: #fffaeb; }
+  .ai.s-빨강 { background: #fff4f5; }
   .ai .h { font-size: 14.5px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
   .ai ul { gap: 3px; margin-top: 8px; }
   .ai ul li { font-size: 13.5px; line-height: 1.65; color: #2e2d3d; padding-left: 16px; }
@@ -357,6 +357,36 @@
   .btn.send .gi { width: 16px; height: 16px; }
   .cmp-h .seg { margin-left: 6px; }
   .cmp-lbl .sp, .cmp-h .sp, .cmp-f .sp { flex: 1; }
+  /* 왼쪽 메뉴: 맨 위 [메일 쓰기], 맨 아래 작은 [메일 받기] */
+  nav { display: flex; flex-direction: column; }
+  nav > * { flex-shrink: 0; }
+  .run.compose { gap: 10px; }
+  .run.compose .gi { width: 18px; height: 18px; }
+  .nav-foot { margin-top: auto; padding: 16px 0 4px 4px; }
+  .runmini { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink2); font-size: 12px; font-weight: 600; }
+  .runmini:hover { background: var(--hover); color: var(--ink); }
+  .runmini:disabled { opacity: .6; cursor: progress; }
+  .runmini .gi { width: 15px; height: 15px; }
+  nav.mini .runmini .lbl { display: none; } nav.mini .runmini { padding: 0 8px; }
+  @media (max-width: 1100px) { .runmini .lbl { display: none !important; } .runmini { padding: 0 8px; } }
+  .row .sig.sent-ic .gi { width: 16px; height: 16px; color: var(--ink3); }
+  /* 메일 쓰기 창 */
+  .cw { position: fixed; right: 24px; bottom: 0; width: 560px; max-width: calc(100vw - 48px); background: #fff; border-radius: 12px 12px 0 0; box-shadow: 0 8px 32px -6px rgba(28,27,41,.28), 0 0 0 1px rgba(28,27,41,.06); z-index: 45; display: flex; flex-direction: column; }
+  .cw-h { display: flex; align-items: center; gap: 4px; height: 42px; padding: 0 8px 0 16px; background: #f3f1fb; border-radius: 12px 12px 0 0; cursor: default; }
+  .cw-h b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; }
+  .cw-h .sp, .cw-foot .sp { flex: 1; }
+  .cw.min { width: 300px; } .cw.min .cw-b { display: none; } .cw.min .cw-h { cursor: pointer; }
+  .cw-ib { width: 30px; height: 30px; border: 0; background: none; border-radius: 8px; color: var(--ink2); font-size: 18px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+  .cw-ib:hover { background: rgba(28,27,41,.07); color: var(--ink); }
+  .cw-ib .gi { width: 19px; height: 19px; }
+  .cw-f { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 16px; border-bottom: 1px solid #f0eff5; }
+  .cw-f .k { font-size: 12.5px; color: var(--ink3); white-space: nowrap; }
+  .cw-f input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 13.5px; color: var(--ink); }
+  .cw-cc { border: 0; background: none; color: var(--ink2); font-size: 12.5px; padding: 4px 6px; border-radius: 6px; }
+  .cw-cc:hover { background: var(--hover); }
+  .cw textarea { display: block; width: 100%; height: 300px; max-height: 50vh; border: 0; outline: 0; resize: none; padding: 14px 16px; font-size: 13.5px; line-height: 1.7; }
+  .cw-foot { display: flex; align-items: center; gap: 10px; padding: 10px 12px 12px 14px; }
+  .cw-foot .nt { font-size: 11.5px; color: var(--ink3); }
   /* 전달 메일에 그대로 붙는 [고객사 메일 원문] — 받은 메일처럼 보이게 (읽기 전용, 첨부는 눌러서 열림) */
   .cmp-b #fwdText, .cmp-b textarea.autofit { min-height: 0; resize: none; overflow: hidden; padding: 16px 18px 8px; }
   .finc { margin: 8px 18px 14px; }
@@ -494,7 +524,8 @@ const dateRv = (r) => (r.review && r.review.dateReply) || null;
 const pendingDate = (r) => !!(r.dateDraft && dateRv(r) && ['승인 대기', '초안'].includes(dateRv(r).status));
 const dateSent = (r) => !!(dateRv(r) && dateRv(r).status === '발송 완료');
 const isSent = (r) => ['전달 완료', '발송 완료'].includes(rv(r).status) || dateSent(r);
-const sentAtOf = (r) => rv(r).type === '전달 승인' ? (r.notification && r.notification.sentAt) || (dateRv(r) && dateRv(r).sentAt) : rv(r).sentAt;
+const composedFor = (id) => (S.composed || []).filter((m) => m.staff === id);
+const sentAtOf = (r) => r.composed ? r.sentAt : rv(r).type === '전달 승인' ? (r.notification && r.notification.sentAt) || (dateRv(r) && dateRv(r).sentAt) : rv(r).sentAt;
 function rvTag(r) {
   const s = rv(r).status;
   const cls = ['승인 대기', '초안'].includes(s) ? 'wait' : 'done';
@@ -515,6 +546,9 @@ const ICON = {
   attach: 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z',
   dash: 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM5 19V5h6v14H5zm14 0h-6v-7h6v7zm0-9h-6V5h6v5z',
   eval: 'M9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4zm2 2H5V5h14v14zm0-16H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z',
+  edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  refresh: 'M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+  trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
 };
 const svgI = (k) => `<svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 
@@ -546,10 +580,10 @@ function folders() {
   if (sales) {
     // 승인 대기: 초록(담당자 전달) + 노랑·빨강(고객 회신) 모두 — 영업 담당자가 승인하거나 수정해야 나간다
     f.push({ id: 'approve', ic: svgI('approve'), lbl: '승인 대기', items: A.filter((r) => pendingApproval(r) || pendingReply(r) || pendingDate(r)), kind: 'mail' });
-    f.push({ id: 'sent', ic: svgI('sent'), lbl: '보낸편지함', items: A.filter(isSent), kind: 'sent' });
+    f.push({ id: 'sent', ic: svgI('sent'), lbl: '보낸편지함', items: [...A.filter(isSent), ...composedFor(ui.me)], kind: 'sent' });
   } else {
-    // 담당자(제형 개발·용기 소싱)에게도 같은 모양의 보낸편지함 탭. 담당자는 이 화면에서 메일을 보내지 않으므로 비어 있다
-    f.push({ id: 'sent', ic: svgI('sent'), lbl: '보낸편지함', items: [], kind: 'sent' });
+    // 담당자(제형 개발·용기 소싱)의 보낸편지함: [메일 쓰기]로 직접 보낸 메일
+    f.push({ id: 'sent', ic: svgI('sent'), lbl: '보낸편지함', items: composedFor(ui.me), kind: 'sent' });
   }
   return f;
 }
@@ -599,11 +633,15 @@ function renderNav() {
   const fi = (f) => `<div class="fi ${ui.folder === f.id ? 'on' : ''}" data-f="${esc(f.id)}" title="${esc(f.lbl)}"><span class="ic">${f.ic}</span><span class="lbl">${esc(f.lbl)}${f.sub ? `<span style="font-weight:400;color:var(--ink3);font-size:11px"> · ${esc(f.sub)}</span>` : ''}</span><span class="cnt">${f.id === 'inbox' ? (unreadCount(f.items) || '') : (f.items.length || '')}</span></div>`;
   const notReady = S.n8nReady === false;
   // 리셋 버튼은 로컬 개발에서만 표시(2026-12-05): 공개 서버에서 누르면 실제 수신 메일 결과까지 지워짐. 새 메일은 IMAP 트리거가 자동 분석.
-  const runBtn = ui.me === 'S01' && !EMBED && LOCAL ? `<div class="runbox"><button class="run" id="runBtn" ${busy || notReady ? 'disabled' : ''} title="n8n 워크플로우가 메일을 가져와 분석합니다"><span class="lbl">${busy ? '분석 중…' : notReady ? '준비 중…' : '메일 받기'}</span></button></div>` : '<div style="height:12px"></div>';
-  $('#nav').innerHTML = runBtn + folders().map(fi).join('') +
-    (ui.me === 'S01' ? '<div class="nav-gap"></div>' + fi({ id: 'eval', ic: svgI('dash'), lbl: '대시보드', items: [] }) : ''); // 이름은 대시보드, 내용은 기존 평가 · 정답표 비교 화면
+  // 메일 받기(새 분석 실행)는 로컬 개발에서만, 메뉴 맨 아래 작은 버튼으로
+  const runBtn = ui.me === 'S01' && !EMBED && LOCAL ? `<div class="nav-foot"><button class="runmini" id="runBtn" ${busy || notReady ? 'disabled' : ''} title="n8n 워크플로우가 메일을 가져와 분석합니다 (기존 결과를 지우고 새로 분석)">${svgI('refresh')}<span class="lbl">${busy ? '분석 중…' : notReady ? '준비 중…' : '메일 받기'}</span></button></div>` : '';
+  // 메일 쓰기: 초안과 별개로 일반 메일을 직접 작성 (모든 담당자)
+  const composeBtn = `<div class="runbox"><button class="run compose" id="composeBtn" title="새 메일 쓰기">${svgI('edit')}<span class="lbl">메일 쓰기</span></button></div>`;
+  $('#nav').innerHTML = composeBtn + folders().map(fi).join('') +
+    (ui.me === 'S01' ? '<div class="nav-gap"></div>' + fi({ id: 'eval', ic: svgI('dash'), lbl: '대시보드', items: [] }) : '') + runBtn; // 대시보드 = 기존 평가 · 정답표 비교 화면
   document.querySelectorAll('[data-f]').forEach((d) => d.onclick = () => { ui.folder = d.dataset.f; ui.sel = null; ui.chip = '전체'; render(); });
   const rb = $('#runBtn'); if (rb) rb.onclick = runAnalysis;
+  $('#composeBtn').onclick = () => openCompose();
 }
 
 function matchQ(r) {
@@ -612,6 +650,14 @@ function matchQ(r) {
 }
 
 function rowMail(r, f) {
+  if (r.composed) {
+    const names = r.to.map((t) => t.name || t.email).join(', ');
+    const time = new Date(r.sentAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
+    return `<div class="row ${ui.sel === r.id ? 'on' : ''}" data-id="${esc(r.id)}">
+    <div class="sig sent-ic">${svgI('sent')}</div>
+    <div class="from" title="${esc(r.to.map((t) => t.email).join(', '))}">받는 사람: ${esc(names)}</div><div class="time">${esc(time)}</div>
+    <div class="subj">${esc(r.subject || '(제목 없음)')}</div><div class="tags"><span class="tag">직접 작성</span></div></div>`;
+  }
   const e = r.extracted || {}; const j = r.judgement;
   const unread = !ui.read.has(r.id) && (f.kind === 'mail' || f.kind === 'notif') && f.id !== 'sent';
   let from = gmailFrom(r); let addr = addrOf(r); let subj = r.subject || '(제목 없음)';
@@ -809,7 +855,7 @@ function replyBox(r, t = 'main') {
     note: '승인 전에는 고객에게 보내지지 않습니다', to: [d.to], seg,
     subj: `<input id="draftSubj${s}" spellcheck="false" value="${esc(subj)}" aria-label="회신 제목">`,
     body: `<textarea id="draftText${s}" class="autofit" spellcheck="false" rows="1" aria-label="회신 본문">${esc(text)}</textarea>`,
-    actions: `<button class="btn ghost" id="copyDraft${s}">복사</button><button class="btn ghost" id="resetDraft${s}"${edited ? '' : ' hidden'}>AI 초안으로 되돌리기</button>`,
+    actions: `<button class="btn ghost" id="copyDraft${s}">복사</button>${newMailBtn(d.to)}<button class="btn ghost" id="resetDraft${s}"${edited ? '' : ' hidden'}>AI 초안으로 되돌리기</button>`,
     primary: `<button class="btn pri send" id="rpApprove${s}">승인·전송 ${SEND_IC}</button>` });
 }
 function sentReplyBox(r, t = 'main') {
@@ -848,7 +894,7 @@ function approvalBox(r) {
   const edited = subj !== f.subject || body !== f.body;
   return composeCard({ state: edited ? 'edit' : 'wait', fwd: true, label: '<b>담당자 전달 승인 대기</b>', note: '승인 전에는 전달되지 않습니다', to, cc,
     subj: `<input id="fwdSubj" spellcheck="false" value="${esc(subj)}" aria-label="전달 메일 제목">`, body: `<textarea id="fwdText" spellcheck="false" rows="1" aria-label="전달 메일 본문">${esc(body)}</textarea>${fwdIncluded(r)}`,
-    actions: `<button class="btn ghost" id="fwdCopy" title="요약과 고객사 메일 원문을 함께 복사합니다">복사</button><button class="btn ghost" id="fwdReset"${edited ? '' : ' hidden'}>AI 초안으로 되돌리기</button>`,
+    actions: `<button class="btn ghost" id="fwdCopy" title="요약과 고객사 메일 원문을 함께 복사합니다">복사</button>${newMailBtn(n.to.map(addrStr).join(', '), n.cc.map(addrStr).join(', '))}<button class="btn ghost" id="fwdReset"${edited ? '' : ' hidden'}>AI 초안으로 되돌리기</button>`,
     primary: `<button class="btn pri send" id="fwdApprove">승인·전달 ${SEND_IC}</button>` });
 }
 
@@ -882,7 +928,8 @@ async function reviewAction(path, payload, okMsg) {
 function renderReader() {
   const R = $('#reader'); const f = curFolder();
   if (f.kind === 'eval') return;
-  const r = S.results.find((x) => x.id === ui.sel);
+  const r = S.results.find((x) => x.id === ui.sel) || (S.composed || []).find((x) => x.id === ui.sel);
+  if (r && r.composed) { R.innerHTML = readerBar(r) + `<div class="rd">${composedView(r)}</div>`; bindReader(r); return; }
   if (!r) { R.innerHTML = `<div class="empty" style="margin:auto"><div class="big">✉️</div>메일을 선택하세요.</div>`; return; }
   let html = '';
   if (f.kind === 'excluded') {
@@ -917,11 +964,25 @@ function renderReader() {
     html = `<h1>${esc(r.subject || '(제목 없음)')}</h1>
       ${notifTop}${aiCard(r)}${originalBlock(r)}${tail}`;
   }
-  R.innerHTML = `<div class="bar"><button class="icon-btn" id="backBtn" title="목록" style="width:34px;height:34px">←</button><span class="meta">${esc(r.id)}</span><span class="sp"></span>
-    <button class="icon-btn" id="prevBtn" title="이전 (k)" style="width:34px;height:34px">‹</button><button class="icon-btn" id="nextBtn" title="다음 (j)" style="width:34px;height:34px">›</button></div><div class="rd">${html}</div>`;
+  R.innerHTML = readerBar(r) + `<div class="rd">${html}</div>`;
   const fr = $('#nFrame');
   for (const fr of [$('#nFrame'), $('#fwdFrame')].filter(Boolean)) { fr.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><body style="margin:0 0 30px">${r.notification.html}</body>`; fr.onload = () => { try { fr.style.height = (fr.contentDocument.body.scrollHeight + 40) + 'px'; } catch (e) {} }; }
   bindReader(r);
+}
+
+function readerBar(r) {
+  return `<div class="bar"><button class="icon-btn" id="backBtn" title="목록" style="width:34px;height:34px">←</button><span class="meta">${r.composed ? '' : esc(r.id)}</span><span class="sp"></span>
+    <button class="icon-btn" id="prevBtn" title="이전 (k)" style="width:34px;height:34px">‹</button><button class="icon-btn" id="nextBtn" title="다음 (j)" style="width:34px;height:34px">›</button></div>`;
+}
+// 직접 쓴 메일 읽기: 보낸 사람(나) · 받는 사람 · 참조 · 보낸 시각 · 발송 결과 · 본문
+function composedView(r) {
+  const who = STAFF.find((x) => x.id === r.staff) || me();
+  const list = (a) => a.map((t) => t.name ? `${esc(t.name)} &lt;${esc(t.email)}&gt;` : esc(t.email)).join(', ');
+  return `<h1>${esc(r.subject || '(제목 없음)')}</h1>
+    <div class="hd"><span class="avatar" style="background:${who.color}">${esc(who.name[0])}</span><div class="who"><b>${esc(r.fromName || who.name)}</b> <span class="em">(${esc(who.role)})</span>
+      <div class="to">받는 사람: ${list(r.to)}${r.cc && r.cc.length ? ` · 참조: ${list(r.cc)}` : ''}</div></div>
+      <div class="dt">${new Date(r.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}<br><span style="color:var(--ink3)">${esc(r.delivery || '')}</span></div></div>
+    <div class="body">${esc(r.body || '')}</div>`;
 }
 
 function bindReader(r) {
@@ -984,7 +1045,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'j' || e.key === 'ArrowDown') { step(1); e.preventDefault(); }
   if (e.key === 'k' || e.key === 'ArrowUp') { step(-1); e.preventDefault(); }
   if (e.key === '/') { $('#q').focus(); e.preventDefault(); }
-  if (e.key === 's' && ui.sel && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleStar(ui.sel); e.preventDefault(); }
+  if (e.key === 's' && ui.sel && S.results.some((x) => x.id === ui.sel) && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleStar(ui.sel); e.preventDefault(); }
 });
 // 별 버튼: 캡처 단계에서 처리해 행 클릭(메일 열기)으로 번지지 않게 한다
 document.addEventListener('click', (e) => {
@@ -1015,6 +1076,79 @@ function bindEval() { document.querySelectorAll('[data-goto]').forEach((tr) => t
 
 // ── 실행 · 상태 ──
 let toastTimer = null;
+// ── 메일 쓰기 창 ──
+// 받는 사람·참조는 쉼표로 여러 명. 보내면 보조 서버 POST /api/compose → 보낸편지함에 남는다 (실제 발송 여부는 서버 설정에 따름)
+// 초안 카드의 [일반 메일 쓰기] 버튼 — 받는 사람(·참조)을 미리 채운다
+const addrStr = (t) => (t.name ? `${t.name} <${t.email}>` : t.email);
+const newMailBtn = (to, cc = '') => `<button class="btn ghost" data-newmail="${esc(to)}" data-newcc="${esc(cc)}" title="받는 사람이 채워진 새 메일 창을 엽니다 (AI 초안과 별개)">일반 메일 쓰기</button>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-newmail]'); if (!b) return;
+  openCompose({ to: b.dataset.newmail, cc: b.dataset.newcc || '' });
+});
+function openCompose(pre) {
+  if (pre && ui.compose && (ui.compose.to || ui.compose.subject || ui.compose.body) && !confirm('작성 중인 메일이 있습니다. 새 메일로 바꿀까요?')) { ui.compose.min = false; renderCompose(); return; }
+  if (pre) ui.compose = { to: pre.to || '', cc: pre.cc || '', subject: '', body: '', showCc: !!pre.cc, min: false };
+  if (!ui.compose) ui.compose = { to: '', cc: '', subject: '', body: '', showCc: false, min: false };
+  ui.compose.min = false; renderCompose();
+  setTimeout(() => { const el = $(ui.compose.to ? '#cwSubj' : '#cwTo'); if (el) el.focus(); }, 0);
+}
+function renderCompose() {
+  let W = $('#composeWin');
+  const c = ui.compose;
+  if (!c) { if (W) W.remove(); return; }
+  if (!W) { W = document.createElement('div'); W.id = 'composeWin'; document.body.appendChild(W); }
+  W.className = 'cw' + (c.min ? ' min' : '');
+  W.innerHTML = `<div class="cw-h" id="cwHead"><b>${c.subject ? esc(c.subject) : '새 메일'}</b><span class="sp"></span>
+      <button class="cw-ib" id="cwMin" title="${c.min ? '펼치기' : '최소화'}">${c.min ? '▴' : '–'}</button><button class="cw-ib" id="cwClose" title="닫기 (내용 유지)">×</button></div>
+    <div class="cw-b">
+      <div class="cw-f"><span class="k">받는 사람</span><input id="cwTo" spellcheck="false" placeholder="이름 &lt;email@example.com&gt; · 여러 명은 쉼표로" value="${esc(c.to)}">${c.showCc ? '' : '<button class="cw-cc" id="cwCcBtn">참조</button>'}</div>
+      ${c.showCc ? `<div class="cw-f"><span class="k">참조</span><input id="cwCc" spellcheck="false" value="${esc(c.cc)}"></div>` : ''}
+      <div class="cw-f"><span class="k">제목</span><input id="cwSubj" spellcheck="false" value="${esc(c.subject)}"></div>
+      <textarea id="cwText" spellcheck="false" placeholder="내용을 입력하세요">${esc(c.body)}</textarea>
+      <div class="cw-foot"><button class="btn pri send" id="cwSend">보내기 ${SEND_IC}</button><span class="nt">보내는 사람: ${esc(me().name)} (${esc(me().role)})</span><span class="sp"></span>
+        <button class="cw-ib" id="cwDiscard" title="삭제">${svgI('trash')}</button></div>
+    </div>`;
+  const bind = (id, key) => { const el = $(id); if (el) el.oninput = () => { c[key] = el.value; if (key === 'subject') W.querySelector('.cw-h b').textContent = el.value || '새 메일'; }; };
+  bind('#cwTo', 'to'); bind('#cwCc', 'cc'); bind('#cwSubj', 'subject'); bind('#cwText', 'body');
+  $('#cwMin').onclick = (e) => { e.stopPropagation(); c.min = !c.min; renderCompose(); };
+  $('#cwHead').onclick = () => { if (c.min) { c.min = false; renderCompose(); } };
+  $('#cwClose').onclick = (e) => { e.stopPropagation(); c.min = true; renderCompose(); };
+  const ccb = $('#cwCcBtn'); if (ccb) ccb.onclick = () => { c.showCc = true; renderCompose(); setTimeout(() => $('#cwCc').focus(), 0); };
+  $('#cwDiscard').onclick = () => { if ((c.to || c.subject || c.body) && !confirm('작성 중인 메일을 삭제할까요?')) return; ui.compose = null; renderCompose(); };
+  $('#cwSend').onclick = sendCompose;
+}
+async function sendCompose() {
+  const c = ui.compose; if (!c) return;
+  if (!c.to.trim()) return toast('⚠ 받는 사람을 입력하세요.', { err: true });
+  if (!c.subject.trim() && !c.body.trim()) return toast('⚠ 제목이나 내용을 입력하세요.', { err: true });
+  if (!confirm(`메일을 보냅니다.\n\n받는 사람: ${c.to}${c.cc ? `\n참조: ${c.cc}` : ''}\n제목: ${c.subject || '(제목 없음)'}`)) return;
+  const payload = { staff: ui.me, fromName: me().name, to: c.to, cc: c.showCc ? c.cc : '', subject: c.subject, body: c.body };
+  const btn = $('#cwSend'); if (btn) btn.disabled = true;
+  try {
+    let mail;
+    if (EMBED) {
+      const parse = (v) => String(v || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(.*?)<\s*(\S+@\S+?)\s*>$/); return m ? { name: m[1].trim(), email: m[2] } : { name: '', email: x }; });
+      mail = { id: `M${Date.now()}`, composed: true, staff: ui.me, fromName: me().name, to: parse(payload.to), cc: parse(payload.cc), subject: c.subject, body: c.body, sentAt: new Date().toISOString(), delivery: '목업 — 실제 메일 미발송' };
+      S.composed = [...(S.composed || []), mail];
+    } else {
+      const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok && !j.mail) throw new Error(j.error || `서버 응답 ${res.status}`);
+      mail = j.mail;
+      S.composed = [...(S.composed || []).filter((m) => m.id !== mail.id), mail];
+      if (j.error) toast('⚠ ' + esc(j.error), { err: true });
+    }
+    ui.compose = null; renderCompose();
+    // 실제로 나갔는지 그대로 알린다: 메일 계정(SMTP)이 없거나 받는 주소가 테스트용이면 기록만 남는다(발송 시뮬레이션)
+    const sim = /시뮬레이션|목업/.test(mail.delivery || '');
+    toast(sim ? `📝 보낸편지함에 기록했습니다. 실제 메일은 나가지 않았어요 (${esc(String(mail.delivery).replace(/^발송 시뮬레이션 — /, ''))})` : `📤 메일을 보냈습니다. (보낸편지함)`);
+    renderNav(); if (ui.folder === 'sent') renderList();
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    toast('⚠ 메일을 보내지 못했습니다: ' + esc(e.message), { err: true });
+  }
+}
+
 function toast(msg, opt = {}) {
   const s = $('#snack'); s.className = 'snack on' + (opt.err ? ' err' : '');
   s.innerHTML = `${opt.spin ? '<div class="spin"></div>' : ''}<span>${msg}</span>${opt.close ? '<button onclick="this.parentNode.classList.remove(\'on\')">닫기</button>' : ''}`;
