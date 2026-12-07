@@ -633,7 +633,7 @@ function renderTop() {
   $('#meWho').innerHTML = `${esc(m.name)}<br><span>${esc(m.role)}</span>`;
   $('#mePop').innerHTML = `<div style="padding:6px 10px;font-size:12px;color:var(--ink2)">담당자 메일함 전환</div>` + STAFF.map((s) =>
     `<a data-me="${s.id}" style="cursor:pointer"><span class="avatar" style="background:${s.color};width:28px;height:28px;font-size:12px">${s.name[0]}</span><span style="flex:1">${esc(s.name)} <span style="color:var(--ink2);font-size:12px">${esc(s.role)}</span><br><span style="color:var(--ink3);font-size:11px">${esc(s.email)}</span></span>${s.id === ui.me ? '✓' : ''}</a>`).join('');
-  document.querySelectorAll('[data-me]').forEach((a) => a.onclick = () => { ui.me = a.dataset.me; ui.folder = 'inbox'; ui.sel = null; $('#mePop').classList.remove('on'); render(); });
+  document.querySelectorAll('[data-me]').forEach((a) => a.onclick = () => { ui.me = a.dataset.me; ui.folder = 'inbox'; ui.sel = null; $('#mePop').classList.remove('on'); pushHash(); render(); });
   document.querySelectorAll('.live-only').forEach((el) => { if (EMBED) el.style.display = 'none'; });
 }
 
@@ -649,7 +649,7 @@ function renderNav() {
   const composeBtn = `<div class="runbox"><button class="run compose" id="composeBtn" title="새 메일 쓰기">${svgI('edit')}<span class="lbl">메일 쓰기</span></button></div>`;
   $('#nav').innerHTML = composeBtn + folders().map(fi).join('') +
     (ui.me === 'S01' ? '<div class="nav-gap"></div>' + fi({ id: 'eval', ic: svgI('dash'), lbl: '대시보드', items: [] }) : '') + runBtn; // 대시보드 = 기존 평가 · 정답표 비교 화면
-  document.querySelectorAll('[data-f]').forEach((d) => d.onclick = () => { ui.folder = d.dataset.f; ui.sel = null; ui.chip = '전체'; render(); });
+  document.querySelectorAll('[data-f]').forEach((d) => d.onclick = () => { ui.folder = d.dataset.f; ui.sel = null; ui.chip = '전체'; pushHash(); render(); });
   const rb = $('#runBtn'); if (rb) rb.onclick = runAnalysis;
   $('#composeBtn').onclick = () => openCompose();
 }
@@ -756,8 +756,14 @@ function renderList() {
 function openMail(id) {
   ui.sel = id; ui.showTr = false; ui.showFields = false; ui.draftLang = 'ko'; ui.fwdEdit = null; ui.fwdPreview = null; ui.replyEdit = null;
   ui.read.add(id); localStorage.setItem('readIds', JSON.stringify([...ui.read]));
-  history.replaceState(null, '', `#${encodeURIComponent(ui.me)}/${encodeURIComponent(ui.folder)}/${id}`);
+  pushHash();
   renderNav(); renderList();
+}
+// 화면 상태(담당자/폴더/메일)를 주소 해시에 기록해 브라우저 뒤로가기로 이전 화면에 돌아오게 한다.
+// 같은 주소면 쌓지 않는다 (뒤로가기로 돌아온 화면을 다시 쌓지 않도록)
+function pushHash() {
+  const h = `#${[ui.me, ui.folder, ui.sel].filter(Boolean).map(encodeURIComponent).join('/')}`;
+  if (decodeURIComponent(location.hash) !== decodeURIComponent(h)) history.pushState(null, '', h);
 }
 
 // ── 읽기 창 ──
@@ -1016,7 +1022,7 @@ function bindReader(r) {
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   on('#tglFields', () => { ui.showFields = !ui.showFields; renderReader(); });
   on('#trBtn', () => { ui.showTr = !ui.showTr; renderReader(); });
-  on('#goSent', () => { ui.folder = 'sent'; renderNav(); renderList(); });
+  on('#goSent', () => { ui.folder = 'sent'; ui.sel = null; pushHash(); renderNav(); renderList(); });
   on('#prevBtn', () => step(-1)); on('#nextBtn', () => step(1));
   document.querySelectorAll('[data-dl]').forEach((b) => b.onclick = () => { ui.draftLang = b.dataset.dl; renderReader(); });
   // 고객 회신 (노랑·빨강 = main, 초록의 희망 일정 확인 = date): 초안을 바로 고치고 [승인·전송] — 고치지 않았으면 AI 초안 그대로
@@ -1215,7 +1221,7 @@ $('.brand').style.cursor = 'pointer'; $('.brand').title = '받은편지함 첫 �
 $('.brand').onclick = () => {
   ui.folder = 'inbox'; ui.sel = null; ui.chip = '전체'; ui.q = ''; $('#q').value = ''; $('#qClear').style.display = 'none';
   if (ui.expandList) ui.expandList();
-  render(); const L = $('#list .rows') || $('#list'); if (L) L.scrollTop = 0;
+  pushHash(); render(); const L = $('#list .rows') || $('#list'); if (L) L.scrollTop = 0;
 };
 $('#q').oninput = (e) => { ui.q = e.target.value; $('#qClear').style.display = ui.q ? '' : 'none'; renderList(); };
 $('#qClear').onclick = () => { ui.q = ''; $('#q').value = ''; $('#qClear').style.display = 'none'; renderList(); };
@@ -1277,12 +1283,15 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSort(
 })();
 
 // URL 해시: #S01/inbox/F05 · #S02/inbox · #S01/eval
-(function applyHash() {
+function applyHash() {
   const [m, f, id] = decodeURIComponent(location.hash.slice(1)).split('/');
   if (STAFF.some((s) => s.id === m)) ui.me = m;
-  if (f) ui.folder = f;
-  if (id) ui.sel = id;
-})();
+  ui.folder = f || 'inbox';
+  ui.sel = id || null;
+}
+applyHash();
+// 뒤로가기·앞으로가기: 주소의 화면으로 되돌린다. 메일이면 openMail로 열린 상태(번역·편집 등)를 초기화
+window.addEventListener('popstate', () => { applyHash(); if (ui.sel) openMail(ui.sel); else render(); });
 listen();
 load();
 </script>
