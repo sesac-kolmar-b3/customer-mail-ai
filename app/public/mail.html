@@ -266,6 +266,11 @@
   .search .ic { color: #9a9aa5; flex-shrink: 0; }
   .search input { font-size: 14px; }
   .search input::placeholder { color: #a3a3ad; }
+  /* 검색창은 받은편지함 목록 칸 바로 위에만 — 왼쪽·폭을 스크립트가 목록에 맞춘다 */
+  .top { position: relative; }
+  .top .brand { width: auto; } /* 로고 칸을 내용 폭으로 — 검색창이 목록 왼쪽 끝에서 시작하도록 */
+  .search { background: #fff; } /* 검색창은 누르지 않아도 흰색 (누르면 보라 테두리) */
+  .search.pin { position: absolute; top: 50%; transform: translateY(-50%); max-width: none; margin: 0; }
   /* 메일 받기 = 시안의 Compose 버튼 */
   .run { height: 46px; border-radius: 12px; background: var(--accent); color: #fff; padding: 0 22px; justify-content: center; width: calc(100% - 8px); box-shadow: 0 4px 12px -4px rgba(115,87,255,.55); }
   .run:hover { background: #6448f5; box-shadow: 0 6px 16px -4px rgba(115,87,255,.6); }
@@ -306,6 +311,8 @@
   .star:focus-visible, .stab:focus-visible, .sort-btn:focus-visible { outline-color: var(--accent); }
   /* 읽기 창 */
   .bar { border-bottom-color: var(--line); }
+  #reader > .bar { height: 32px; padding: 4px 8px 0; } #reader > .bar .icon-btn { width: 28px !important; height: 28px !important; } /* 읽기 창 맨 위 ‹ › 줄을 얇게 */
+  #reader > .bar + .rd { padding-top: 0; } #reader > .bar + .rd > h1:first-child { margin-top: 0; }
   #reader > .bar { border-bottom: 0; } /* 읽기 창 맨 위 줄(← F14 ‹ ›) 아래 실선 없음 */
   .rd h1 { font-size: 20px; font-weight: 700; color: var(--ink); letter-spacing: -.02em; line-height: 28px; margin: 6px 0 14px; }
   /* 3줄 요약: 시안의 Key Changes 상자처럼 — 판정별로 아주 옅은 색 + 왼쪽 색 띠 */
@@ -368,6 +375,9 @@
   .runmini:disabled { opacity: .6; cursor: progress; }
   .runmini .gi { width: 15px; height: 15px; }
   nav.mini .runmini .lbl { display: none; } nav.mini .runmini { padding: 0 8px; }
+  /* 메뉴를 접으면 [메일 쓰기]도 연필 아이콘만 (좁은 화면에서 자동으로 접힐 때도 같게) */
+  nav.mini .run.compose .lbl { display: none; } nav.mini .run.compose { width: 48px; height: 48px; padding: 0; margin-left: 4px; }
+  @media (max-width: 1100px) { nav .run.compose .lbl { display: none; } nav .run.compose { width: 48px; height: 48px; padding: 0; margin-left: 4px; } }
   @media (max-width: 1100px) { .runmini .lbl { display: none !important; } .runmini { padding: 0 8px; } }
   .row .sig.sent-ic .gi { width: 16px; height: 16px; color: var(--ink3); }
   /* 메일 쓰기 창 */
@@ -474,7 +484,7 @@ const priTag = (p) => `<span class="tag t-p p-${priCls(p)}">${esc(p.replace(' (�
 // 오늘(KST) 기준 D-day — 우선순위 등급은 수신일 기준으로 고정, 이 표기는 화면을 열 때마다 다시 계산
 const kstToday = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 function dueDateOf(r) {
-  const p = r.judgement.priority;
+  const p = (r.judgement && r.judgement.priority) || {}; // 판정·우선순위가 없는 메일(분석 실패 등)은 D-day 없음
   if (p.dueDate) return p.dueDate;
   // 상대 표현·날짜 없음은 추정일로 D-day를 표기하지 않는다 (고객 확인 날짜 입력 후 표기)
   if (p.dueType === '상대' || p.dueType === '없음' || 'confirmed' in p) return null;
@@ -720,9 +730,12 @@ function renderList() {
   const curSort = SORTS.find((x) => x[0] === ui.sort) || SORTS[0];
   const sortUi = chipsOn && f.items.length ? `<div class="sortbox"><button class="sort-btn" id="sortBtn" aria-haspopup="menu" aria-expanded="${!!ui.sortOpen}" title="정렬: ${curSort[2]}" aria-label="정렬: ${curSort[2]}">${svgI('caret')}</button>
     <div class="sort-menu ${ui.sortOpen ? 'on' : ''}" role="menu" aria-label="정렬">${SORTS.map(([k, ic, lbl, desc]) => `<button role="menuitemradio" aria-checked="${k === curSort[0]}" data-sort="${k}" title="${desc}">${svgI(ic)}<span>${lbl}</span>${k === curSort[0] ? svgI('check') : ''}</button>`).join('')}</div></div>` : '';
+  // 같은 폴더·탭·검색·정렬로 다시 그릴 때(메일 클릭 등)는 목록 스크롤 위치를 그대로 둔다
+  const listKey = [ui.me, ui.folder, ui.chip, ui.q, ui.sort].join('|'); const oldRows = L.querySelector('.rows');
+  const keepY = oldRows && L.dataset.key === listKey ? oldRows.scrollTop : 0; L.dataset.key = listKey;
   L.innerHTML = `<div class="bar lbar"><span class="t">${esc(f.lbl)}</span>${tabs}<span class="sp"></span>${tabs && !ui.q ? '' : `<span class="meta">${items.length}개${ui.q ? ` · "${esc(ui.q)}" 검색` : ''}</span>`}
     ${sortUi}${!EMBED ? `<button class="icon-btn" id="refresh" title="새로고침" style="width:32px;height:32px">⟳</button>` : ''}</div>
-    <div class="rows">${items.length ? items.map((r) => rowMail(r, f)).join('') : empty}</div>`;
+    <div class="rows">${items.length ? items.map((r) => safeRow(r, f)).join('') : empty}</div>`;
   document.querySelectorAll('[data-chip]').forEach((b) => b.onclick = () => { ui.chip = b.dataset.chip; renderList(); });
   const sb = $('#sortBtn'); if (sb) sb.onclick = (ev) => { ev.stopPropagation(); ui.sortOpen = !ui.sortOpen; renderList(); };
   document.querySelectorAll('[data-sort]').forEach((b) => b.onclick = (ev) => {
@@ -732,6 +745,7 @@ function renderList() {
   });
   // 목록을 내리면 제목·탭 영역 아래에 그림자를 깔아 메일과 구분한다
   const rowsEl = L.querySelector('.rows'); const lbar = L.querySelector('.lbar');
+  if (rowsEl && keepY) { rowsEl.scrollTop = keepY; if (lbar) lbar.classList.toggle('lifted', rowsEl.scrollTop > 0); }
   if (rowsEl && lbar) rowsEl.onscroll = () => lbar.classList.toggle('lifted', rowsEl.scrollTop > 0);
   document.querySelectorAll('.row[data-id]').forEach((d) => d.onclick = () => openMail(d.dataset.id));
   const rf = $('#refresh'); if (rf) rf.onclick = load;
@@ -819,7 +833,7 @@ function originalBlock(r, opts = {}) {
     <button id="trBtn" ${has ? '' : 'disabled'}>${ui.showTr ? '원문만 보기' : '원문·번역 나란히 보기'}</button>${has ? '' : `<span style="font-size:11px">(${esc((r.analysisMeta && r.analysisMeta.engine === 'OpenAI' ? 'AI가 번역을 돌려주지 않았습니다 — 분석을 다시 실행하세요' : '번역은 OpenAI 분석 모드에서 제공됩니다'))})</span>`}</div>` : '';
   const av = `<span class="avatar" style="background:${colorOf(r.from.email)}">${esc(initial(r.from.name || r.from.email))}</span>`;
   return `<div class="hd">${av}<div class="who"><b>${esc(r.from.name || r.from.email)}</b> <span class="em">&lt;${esc(r.from.email)}&gt;</span>
-      <div class="to">받는 사람: ${esc(r.to.raw || r.to.email)}${(r.declaredAttachments || []).length ? ` · 첨부 ${r.declaredAttachments.length}개` : ''}</div></div>
+      <div class="to">받는 사람: ${esc((r.to && (r.to.raw || r.to.email)) || '')}${(r.declaredAttachments || []).length ? ` · 첨부 ${r.declaredAttachments.length}개` : ''}</div></div>
     <div class="dt">${esc(r.receivedAt)} (KST)${r.originalTz && r.originalTz !== 'UTC+09:00' ? `<br><span style="color:var(--ink3)">현지 ${esc(r.dateRaw.replace(/^\S+\s+\(.\)\s*/, ''))}</span>` : ''}</div></div>
     ${trbar}
     ${ui.showTr && has ? bilingual(r, tr) : `<div class="body">${esc(r.body || '(본문 없음)')}</div>`}
@@ -925,7 +939,20 @@ async function reviewAction(path, payload, okMsg) {
   renderNav(); renderList();
 }
 
+// 한 메일의 데이터가 예상과 달라도 목록 전체가 멈추지 않게: 그 줄만 '표시할 수 없음'으로 그린다
+function safeRow(r, f) {
+  try { return rowMail(r, f); } catch (e) {
+    console.error('메일 목록 표시 실패', r && r.id, e);
+    return `<div class="row" data-id="${esc((r && r.id) || '')}"><span></span><span></span><div class="from">${esc((r && r.from && (r.from.name || r.from.email)) || '(보낸 사람 없음)')}</div><div class="subj">${esc((r && r.subject) || '(제목 없음)')} <span style="color:var(--ink3);font-weight:400">· 일부 정보를 표시할 수 없음</span></div></div>`;
+  }
+}
 function renderReader() {
+  try { renderReaderInner(); } catch (e) {
+    console.error('메일 읽기 표시 실패', ui.sel, e);
+    $('#reader').innerHTML = `<div class="rd"><h1>메일을 표시할 수 없습니다</h1><p style="color:var(--ink2)">이 메일의 분석 결과 일부가 비어 있거나 형식이 달라 화면에 그리지 못했습니다. (${esc(ui.sel || '')})</p></div>`;
+  }
+}
+function renderReaderInner() {
   const R = $('#reader'); const f = curFolder();
   if (f.kind === 'eval') return;
   const r = S.results.find((x) => x.id === ui.sel) || (S.composed || []).find((x) => x.id === ui.sel);
@@ -971,7 +998,7 @@ function renderReader() {
 }
 
 function readerBar(r) {
-  return `<div class="bar"><button class="icon-btn" id="backBtn" title="목록" style="width:34px;height:34px">←</button><span class="meta">${r.composed ? '' : esc(r.id)}</span><span class="sp"></span>
+  return `<div class="bar"><span class="sp"></span>
     <button class="icon-btn" id="prevBtn" title="이전 (k)" style="width:34px;height:34px">‹</button><button class="icon-btn" id="nextBtn" title="다음 (j)" style="width:34px;height:34px">›</button></div>`;
 }
 // 직접 쓴 메일 읽기: 보낸 사람(나) · 받는 사람 · 참조 · 보낸 시각 · 발송 결과 · 본문
@@ -990,7 +1017,6 @@ function bindReader(r) {
   on('#tglFields', () => { ui.showFields = !ui.showFields; renderReader(); });
   on('#trBtn', () => { ui.showTr = !ui.showTr; renderReader(); });
   on('#goSent', () => { ui.folder = 'sent'; renderNav(); renderList(); });
-  on('#backBtn', () => { if ($('#list').classList.contains('collapsed') && ui.expandList) { ui.expandList(); return; } ui.sel = null; renderList(); });
   on('#prevBtn', () => step(-1)); on('#nextBtn', () => step(1));
   document.querySelectorAll('[data-dl]').forEach((b) => b.onclick = () => { ui.draftLang = b.dataset.dl; renderReader(); });
   // 고객 회신 (노랑·빨강 = main, 초록의 희망 일정 확인 = date): 초안을 바로 고치고 [승인·전송] — 고치지 않았으면 AI 초안 그대로
@@ -1086,20 +1112,20 @@ document.addEventListener('click', (e) => {
   openCompose({ to: b.dataset.newmail, cc: b.dataset.newcc || '' });
 });
 function openCompose(pre) {
-  if (pre && ui.compose && (ui.compose.to || ui.compose.subject || ui.compose.body) && !confirm('작성 중인 메일이 있습니다. 새 메일로 바꿀까요?')) { ui.compose.min = false; renderCompose(); return; }
+  if (pre && ui.compose && (ui.compose.to || ui.compose.subject || ui.compose.body) && !confirm('작성 중인 메일이 있습니다. 새 메일로 바꿀까요?')) { ui.compose.min = false; ui.compose.closed = false; renderCompose(); return; }
   if (pre) ui.compose = { to: pre.to || '', cc: pre.cc || '', subject: '', body: '', showCc: !!pre.cc, min: false };
   if (!ui.compose) ui.compose = { to: '', cc: '', subject: '', body: '', showCc: false, min: false };
-  ui.compose.min = false; renderCompose();
+  ui.compose.min = false; ui.compose.closed = false; renderCompose();
   setTimeout(() => { const el = $(ui.compose.to ? '#cwSubj' : '#cwTo'); if (el) el.focus(); }, 0);
 }
 function renderCompose() {
   let W = $('#composeWin');
   const c = ui.compose;
-  if (!c) { if (W) W.remove(); return; }
+  if (!c || c.closed) { if (W) W.remove(); return; } // × 로 닫으면 창만 없애고 내용은 ui.compose에 남긴다 ([메일 쓰기]로 다시 열면 이어서)
   if (!W) { W = document.createElement('div'); W.id = 'composeWin'; document.body.appendChild(W); }
   W.className = 'cw' + (c.min ? ' min' : '');
   W.innerHTML = `<div class="cw-h" id="cwHead"><b>${c.subject ? esc(c.subject) : '새 메일'}</b><span class="sp"></span>
-      <button class="cw-ib" id="cwMin" title="${c.min ? '펼치기' : '최소화'}">${c.min ? '▴' : '–'}</button><button class="cw-ib" id="cwClose" title="닫기 (내용 유지)">×</button></div>
+      <button class="cw-ib" id="cwMin" title="${c.min ? '펼치기' : '최소화'}">${c.min ? '▴' : '–'}</button><button class="cw-ib" id="cwClose" title="닫기 (쓰던 내용은 [메일 쓰기]로 다시 열 수 있어요)">×</button></div>
     <div class="cw-b">
       <div class="cw-f"><span class="k">받는 사람</span><input id="cwTo" spellcheck="false" placeholder="이름 &lt;email@example.com&gt; · 여러 명은 쉼표로" value="${esc(c.to)}">${c.showCc ? '' : '<button class="cw-cc" id="cwCcBtn">참조</button>'}</div>
       ${c.showCc ? `<div class="cw-f"><span class="k">참조</span><input id="cwCc" spellcheck="false" value="${esc(c.cc)}"></div>` : ''}
@@ -1112,7 +1138,7 @@ function renderCompose() {
   bind('#cwTo', 'to'); bind('#cwCc', 'cc'); bind('#cwSubj', 'subject'); bind('#cwText', 'body');
   $('#cwMin').onclick = (e) => { e.stopPropagation(); c.min = !c.min; renderCompose(); };
   $('#cwHead').onclick = () => { if (c.min) { c.min = false; renderCompose(); } };
-  $('#cwClose').onclick = (e) => { e.stopPropagation(); c.min = true; renderCompose(); };
+  $('#cwClose').onclick = (e) => { e.stopPropagation(); c.closed = true; renderCompose(); };
   const ccb = $('#cwCcBtn'); if (ccb) ccb.onclick = () => { c.showCc = true; renderCompose(); setTimeout(() => $('#cwCc').focus(), 0); };
   $('#cwDiscard').onclick = () => { if ((c.to || c.subject || c.body) && !confirm('작성 중인 메일을 삭제할까요?')) return; ui.compose = null; renderCompose(); };
   $('#cwSend').onclick = sendCompose;
@@ -1176,7 +1202,7 @@ async function runAnalysis() {
 
 // 다시 그려도 목록·읽기 창·폴더의 스크롤 위치를 유지한다 (같은 메일을 보고 있을 때)
 function render() {
-  const keep = ['#nav', '.rows', '.rd'].map((s) => [s, ($(s) || {}).scrollTop || 0]); const sel = ui.sel; const folder = ui.folder; const meId = ui.me;
+  const keep = ['#nav', '.rd'].map((s) => [s, ($(s) || {}).scrollTop || 0]); const sel = ui.sel; const folder = ui.folder; const meId = ui.me;
   renderTop(); renderNav(); renderList(); renderStatus();
   const same = folder === ui.folder && meId === ui.me;
   keep.forEach(([s, y]) => { const el = $(s); if (el && (s === '#nav' || same) && (s !== '.rd' || ui.sel === sel)) el.scrollTop = y; });
@@ -1184,6 +1210,13 @@ function render() {
 
 // ── 이벤트 ──
 $('#navToggle').onclick = () => $('#nav').classList.toggle('mini');
+// 로고(메일함)를 누르면 첫 화면으로: 받은편지함 · 전체 탭 · 검색어 지우기 · 접은 목록 펼치기 · 맨 위 메일
+$('.brand').style.cursor = 'pointer'; $('.brand').title = '받은편지함 첫 화면으로';
+$('.brand').onclick = () => {
+  ui.folder = 'inbox'; ui.sel = null; ui.chip = '전체'; ui.q = ''; $('#q').value = ''; $('#qClear').style.display = 'none';
+  if (ui.expandList) ui.expandList();
+  render(); const L = $('#list .rows') || $('#list'); if (L) L.scrollTop = 0;
+};
 $('#q').oninput = (e) => { ui.q = e.target.value; $('#qClear').style.display = ui.q ? '' : 'none'; renderList(); };
 $('#qClear').onclick = () => { ui.q = ''; $('#q').value = ''; $('#qClear').style.display = 'none'; renderList(); };
 $('#setBtn').onclick = (e) => { e.stopPropagation(); $('#setPop').classList.toggle('on'); $('#mePop').classList.remove('on'); };
@@ -1193,6 +1226,24 @@ document.addEventListener('click', (e) => { if (!e.target.closest('.pop')) { $('
 const closeSort = () => { if (ui.sortOpen) { ui.sortOpen = false; renderList(); } };
 document.addEventListener('click', (e) => { if (!e.target.closest('.sortbox')) closeSort(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSort(); });
+
+// ── 검색창을 받은편지함 목록 칸 위에 맞춘다 (목록 폭 조절·메뉴 접기·창 크기 변경을 따라감) ──
+(function searchFollowsList() {
+  const S = $('.search'); const L = $('#list'); const T = $('.top'); const B = $('.brand');
+  const fit = () => {
+    const t = T.getBoundingClientRect(); const rd = $('#reader').getBoundingClientRect();
+    // 시작: 목록 왼쪽 끝 — 목록을 끌어서 접었으면(원문·요약만 보이는 화면) 메일 읽기 창 왼쪽 끝. 로고와는 겹치지 않게
+    const shut = L.classList.contains('collapsed') || L.getBoundingClientRect().width < 200;
+    const left = Math.max((shut ? rd.left : L.getBoundingClientRect().left) - t.left, B.getBoundingClientRect().right - t.left + 12);
+    // 길이: 목록을 접었을 때나 펼쳤을 때나 같다 — (시작점 ~ 메일 창 오른쪽 끝)의 절반에서 190px(≈5cm) 뺀 길이 (오른쪽 아이콘과는 16px 띄움)
+    const icons = [...T.querySelectorAll('.sp ~ *')].filter((el) => el.offsetWidth).map((el) => el.getBoundingClientRect().left - t.left);
+    const room = (icons.length ? Math.min(...icons) : t.width) - 16 - left;
+    const end = (rd.right - t.left - left) / 2 - 190;
+    S.classList.add('pin'); S.style.left = left + 'px'; S.style.width = Math.max(200, Math.min(end, room)) + 'px';
+  };
+  const ro = new ResizeObserver(fit); ro.observe(L); ro.observe($('#nav')); ro.observe(T); ro.observe($('#reader'));
+  fit();
+})();
 
 // ── 목록·읽기 창 폭 조절 (드래그 · 더블클릭 · 키보드 ←/→/Enter) ──
 (function splitter() {
