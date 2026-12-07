@@ -547,6 +547,9 @@ function folders() {
     // 승인 대기: 초록(담당자 전달) + 노랑·빨강(고객 회신) 모두 — 영업 담당자가 승인하거나 수정해야 나간다
     f.push({ id: 'approve', ic: svgI('approve'), lbl: '승인 대기', items: A.filter((r) => pendingApproval(r) || pendingReply(r) || pendingDate(r)), kind: 'mail' });
     f.push({ id: 'sent', ic: svgI('sent'), lbl: '보낸편지함', items: A.filter(isSent), kind: 'sent' });
+  } else {
+    // 담당자(제형 개발·용기 소싱)에게도 같은 모양의 보낸편지함 탭. 담당자는 이 화면에서 메일을 보내지 않으므로 비어 있다
+    f.push({ id: 'sent', ic: svgI('sent'), lbl: '보낸편지함', items: [], kind: 'sent' });
   }
   return f;
 }
