@@ -50,9 +50,10 @@ const sticky = (content, pos, width, height, color) => ({
 const CUSTOMER_TABLE = 'kolmar_customers';
 const HISTORY_TABLE = 'kolmar_inquiry_history';
 // 기존 고객 시드: 테스트 메일 본문에 콜마와의 과거 거래가 적힌 고객만 넣는다 (가상 데이터)
+// 운영 3열 테이블(company·domain·note) 무중단 호환을 위해 프로젝트 코드는 note 앞 [PRJ-...] 태그로 저장한다
 const SEED_CUSTOMERS = [
-  { company: '가나다인터내셔널', domain: 'ganada-intl.example', note: '컬러립밤 샘플링 진행 이력 (F04 본문 근거)' },
-  { company: '데일리포레', domain: 'dailyforet.example', note: '작년 멀티밤 개발 진행 이력 (F11 본문 근거)' },
+  { company: '가나다인터내셔널', domain: 'ganada-intl.example', note: '[PRJ-2026-014] 컬러립밤 샘플링 진행 이력 (F04 본문 근거)' },
+  { company: '데일리포레', domain: 'dailyforet.example', note: '[PRJ-2025-089] 작년 멀티밤 개발 진행 이력 (F11 본문 근거)' },
 ];
 const dt = (name, pos, parameters, extra = {}) => ({ id: uid(), name, type: 'n8n-nodes-base.dataTable', typeVersion: 1.1, position: pos, parameters, ...extra });
 const byName = (table) => ({ __rl: true, mode: 'name', value: table });

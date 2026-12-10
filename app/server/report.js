@@ -149,7 +149,7 @@ async function buildWorkbook(state) {
     ...FIELDS.map((f) => ({ header: REQUIRED.includes(f) ? f + '*' : f, key: f, width: ['기타 정보', '사용감', '색상', '효능 효과'].includes(f) ? 34 : 18 })),
     { header: '초안 종류', key: 'draft', width: 20 }, { header: '알림 수신자', key: 'to', width: 22 },
     { header: '언어', key: 'lang', width: 8 }, { header: '첨부 스캔', key: 'attach', width: 30 },
-    { header: '고객 구분', key: 'cust', width: 14 }, { header: '고객 구분 근거', key: 'custBasis', width: 40 },
+    { header: '고객 구분', key: 'cust', width: 24 }, { header: '고객 구분 근거', key: 'custBasis', width: 40 },
     { header: '영업 자동 알림 발송 시각', key: 'alert', width: 24 },
   ];
   for (const r of analyzed) {
@@ -160,7 +160,8 @@ async function buildWorkbook(state) {
       ...Object.fromEntries(FIELDS.map((f) => [f, (r.extracted || {})[f] || ''])),
       draft: r.draft && r.draft.kind, to: r.notification ? r.notification.to.map((t) => `${t.name} (${t.role})`).join(', ') : '',
       lang: r.language && r.language.name, attach: r.attachmentScan && r.attachmentScan.summary,
-      cust: r.customer ? r.customer.status : '', custBasis: r.customer ? r.customer.basis : '',
+      cust: r.customer ? (r.customer.projectCode ? `${r.customer.status} (${r.customer.projectCode})` : r.customer.status) : '',
+      custBasis: r.customer ? r.customer.basis : '',
       alert: sentCell(r.salesAlert, '미발송(알림 기록 없음)'),
     });
     paintSignal(row.getCell('signal'), r.judgement.signal);

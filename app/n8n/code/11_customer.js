@@ -12,6 +12,13 @@ const orgDomain = (email) => { const d = domainOf(email); return d && !PERSONAL.
 // 회사명 비교용: 괄호 안 원문 병기·법인 표기·공백 제거 ("상하이메이옌화장품 (上海…)" → "상하이메이옌화장품")
 const normCo = (s) => String(s || '').replace(/\([^)]*\)/g, '').replace(/주식회사|\(주\)|㈜|유한회사|co\.?,?\s*ltd\.?|inc\.?|gmbh|llc/gi, '').replace(/[\s.,·\-_'"]/g, '').toLowerCase();
 const named = (s) => s && !/^\(/.test(String(s).trim());
+// 프로젝트 코드 추출: 테이블의 projectCode 열을 최우선으로 쓰고, 없으면 note 앞/안의 [PRJ-...] 태그에서 추출한다
+const projectCodeOf = (row) => {
+  const direct = String((row && row.projectCode) || '').trim();
+  if (direct) return direct;
+  const m = String((row && row.note) || '').match(/\[(PRJ-[A-Z0-9-]+)\]/i);
+  return m ? m[1].toUpperCase() : '';
+};
 
 const rowsOf = (node) => {
   try { return $(node).all().map((i) => i.json); } catch (e) { return null; }
@@ -41,7 +48,8 @@ return mails.map(({ json: m }) => {
   } else {
     const hit = custRows.find((c) => (dom && String(c.domain || '').toLowerCase() === dom) || (co && normCo(c.company) === co));
     if (hit) {
-      customer = { status: '기존 고객', basis: `확인된 고객 목록: ${hit.company}${hit.note ? ` (${hit.note})` : ''}` };
+      const code = projectCodeOf(hit);
+      customer = { status: '기존 고객', ...(code ? { projectCode: code } : {}), basis: `확인된 고객 목록: ${hit.company}${hit.note ? ` (${hit.note})` : ''}` };
     } else {
       const same = (r) => r.mailId !== m.id && String(r.receivedAt || '') < String(m.receivedAt || '')
         && ((dom && (r.domain || orgDomain(r.email)) === dom) || (email && r.email === email) || (co && named(r.company) && normCo(r.company) === co));

@@ -69,7 +69,7 @@ function html(m, to, heading, alert) {
     <div style="margin-top:8px">
       <span style="display:inline-block;padding:2px 10px;border-radius:12px;background:${fg};color:#fff;font-weight:700">● ${esc(j.signal)}</span>
       <span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#f1f3f4;margin-left:6px">${esc(e['문의유형'] || '')}</span>
-      ${m.customer ? `<span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#eef3fe;color:#2a40a8;font-weight:700;margin-left:6px">👤 ${esc(m.customer.status)}</span>` : ''}
+      ${m.customer ? `<span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#eef3fe;color:#2a40a8;font-weight:700;margin-left:6px">👤 ${esc(m.customer.projectCode ? `${m.customer.status} (${m.customer.projectCode})` : m.customer.status)}</span>` : ''}
     </div>
     <div style="font-size:12px;color:#5f6368;margin-top:6px">판정 사유: ${esc(j.reasons.join(' / '))}${m.customer ? `<br>고객 구분 근거: ${esc(m.customer.basis)}` : ''}</div>
     ${alert ? `<div style="font-size:13px;margin-top:8px">우선순위: <b style="color:${pc}">${esc(j.priority.level)}</b> <span style="color:#5f6368">(${esc(j.priority.basis || '')})</span>${todayDday(j.priority)}</div>
