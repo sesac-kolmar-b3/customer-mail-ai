@@ -103,5 +103,33 @@ assert.deepStrictEqual([ok.delivered, ok.deliveredAt, ok.notSentReason], [true, 
   const col = res.getRow(1).values.indexOf('영업 자동 알림 발송 시각');
   assert.ok(col > 0 && res.getRow(2).getCell(col).value === '미발송(SMTP 미설정)');
 
+  // ⑨ 알림 링크 기준 주소 우선순위: 실제 환경변수 > .env > .env.defaults(https만) > 코드 기본값(파일 없으면 지금과 같음)
+  const { loadEnv } = require('../server/env');
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kolma-env-'));
+  const envF = path.join(dir, '.env'); const defF = path.join(dir, '.env.defaults');
+  const saved = process.env.PUBLIC_BASE_URL;
+  const resolve = ({ real, env, def }) => {
+    if (real === undefined) delete process.env.PUBLIC_BASE_URL; else process.env.PUBLIC_BASE_URL = real;
+    for (const [f, v] of [[envF, env], [defF, def]]) { if (v === undefined) { if (fs.existsSync(f)) fs.unlinkSync(f); } else fs.writeFileSync(f, v); }
+    loadEnv(envF, defF);
+    return process.env.PUBLIC_BASE_URL;
+  };
+  try {
+    assert.strictEqual(resolve({}), undefined, '두 파일이 없으면 지금처럼 비어 있음(server.js가 localhost 사용)');
+    assert.strictEqual(resolve({ def: 'PUBLIC_BASE_URL=https://kolmar.example\n' }), 'https://kolmar.example', '기본값 파일');
+    assert.strictEqual(resolve({ env: 'PUBLIC_BASE_URL=https://env.example\n', def: 'PUBLIC_BASE_URL=https://kolmar.example\n' }), 'https://env.example', '.env가 기본값 파일보다 우선');
+    assert.strictEqual(resolve({ env: 'PUBLIC_BASE_URL=\n', def: 'PUBLIC_BASE_URL=https://kolmar.example\n' }), 'https://kolmar.example', '.env에 빈 값이면 기본값 파일');
+    assert.strictEqual(resolve({ real: 'https://real.example', def: 'PUBLIC_BASE_URL=https://kolmar.example\n' }), 'https://real.example', '실제 환경변수가 최우선');
+    for (const bad of ['http://kolmar.example', 'https://evil.example/x?y', 'javascript:alert(1)', 'https://a b', '']) {
+      assert.strictEqual(resolve({ def: `PUBLIC_BASE_URL=${bad}\n` }), undefined, `잘못된 기본값은 무시: ${bad}`);
+    }
+    assert.strictEqual(resolve({ def: 'SMTP_USER=x@y.example\nPUBLIC_BASE_URL=https://kolmar.example\n' }), 'https://kolmar.example');
+    assert.notStrictEqual(process.env.SMTP_USER, 'x@y.example', '기본값 파일은 PUBLIC_BASE_URL 말고는 읽지 않음');
+  } finally {
+    if (saved === undefined) delete process.env.PUBLIC_BASE_URL; else process.env.PUBLIC_BASE_URL = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
   console.log('test-b-track: 모든 확인 통과');
 })().catch((e) => { console.error(e); process.exit(1); });

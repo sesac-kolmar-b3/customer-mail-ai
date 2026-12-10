@@ -10,6 +10,12 @@ APP="$HOME/kolma-n8n"
 exec 9>/tmp/kolma-deploy.lock
 flock -n 9 || exit 0 # 이전 배포가 아직 진행 중이면 이번 회차는 건너뜀
 
+# 알림 메일 링크(웹 메일함·첨부·운영 알림)의 운영 기본 주소를 배포본 폴더의 .env.defaults에 둔다 (컨테이너에서 /app/.env.defaults).
+# .env는 건드리지 않는다. 우선순위는 실제 환경변수 > .env > .env.defaults (server/env.js). 매 회차 확인해 다를 때만 쓴다.
+# 보조 서버는 시작할 때 읽으므로 다음 재시작(코드 배포)부터 적용된다
+DEFAULTS="PUBLIC_BASE_URL=https://kolmar.dmssh.store"
+[ "$(cat "$APP/.env.defaults" 2>/dev/null)" = "$DEFAULTS" ] || printf '%s\n' "$DEFAULTS" > "$APP/.env.defaults"
+
 cd "$REPO"
 git fetch -q origin main
 OLD=$(git rev-parse --short HEAD)
@@ -21,7 +27,7 @@ git reset -q --hard origin/main
 echo "$(date '+%F %T') 배포 $OLD → $NEW"
 
 # 서버에만 있는 비밀값·실행 데이터·의존성은 건드리지 않는다 (제외 항목은 --delete 대상도 아님)
-rsync -a --delete --exclude .env --exclude .n8n-data/ --exclude node_modules/ --exclude output/ \
+rsync -a --delete --exclude .env --exclude .env.defaults --exclude .n8n-data/ --exclude node_modules/ --exclude output/ \
   --exclude '*.bak-*' --exclude .omc/ "$REPO/app/" "$APP/"
 
 CODE=$(echo "$CHANGED" | grep -vE '^app/(public/|test_live/|fixtures/|README\.md$)' || true)

@@ -24,6 +24,9 @@ EC2가 1분마다 `app/scripts/deploy-pull.sh`(cron은 배포된 사본 `~/kolma
 - `public/`·`test_live/`·`fixtures/`·`README.md`만 바뀌면 파일 교체로 끝납니다(재시작 없음).
 - 그 밖의 코드(`n8n/`·`server/`·`scripts/` 등)가 바뀌면 워크플로우를 다시 불러오고 컨테이너를 재시작합니다(약 1분 동안 접속 불가).
 - 서버의 `.env`(API 키·메일 앱 비밀번호)·`output/`(분석 결과)·`.n8n-data/`는 덮어쓰지 않습니다.
+- 알림 메일 링크 기준 주소: 스크립트가 배포본 폴더에 `.env.defaults`(`PUBLIC_BASE_URL=https://kolmar.dmssh.store`, 저장소에는 없음)를 둡니다. 우선순위는 실제 환경변수 > `.env` > `.env.defaults` > `http://localhost:포트`이고, `.env.defaults`는 `https://` 주소만 받습니다. 로컬·CI에는 이 파일이 없어 지금과 같습니다.
+  - 이 기능이 들어간 PR을 병합한 뒤 첫 배포는 직전 배포본의 스크립트로 돌아 링크가 아직 localhost로 찍힙니다. 그다음 코드 배포(재시작)부터 자동 적용됩니다. 바로 적용하려면 서버 `.env`에 `PUBLIC_BASE_URL=https://kolmar.dmssh.store` 한 줄을 추가하고 재시작합니다.
+- 운영 `.env` 필수 설정은 없습니다. `SEND_ALLOWLIST`·`OPS_EMAIL`·`HELPER_AUTH`는 선택이며, `SEND_ALLOWLIST`가 비어 있으면 외부 고객 주소로 보내는 승인 회신은 막힙니다(`.env`에 적힌 담당자·운영·발송 계정 주소로는 그대로 보냄).
 - 배포 기록: 서버의 `~/kolma-deploy.log`
 - main 브랜치 보호는 무료 비공개 저장소에서 쓸 수 없습니다. **main에 직접 push하지 말고 PR로만 병합**합니다(병합 = 운영 서버 반영).
 
@@ -55,7 +58,7 @@ npm start            # 워크플로우 빌드 → n8n 가져오기·게시 → n
 | `OPS_EMAIL` | 처리 실패·AI 오류 알림을 받는 운영 담당 (없으면 영업 담당자) |
 | `SEND_ALLOWLIST` | 사내 주소 밖으로 보낼 수 있는 주소·도메인 (예: `buyer@gmail.example,@partner.example`). 목록 밖 주소가 하나라도 있으면 그 발송 전체를 멈춤 |
 | `HELPER_AUTH` | `아이디:비밀번호`. 넣으면 메일함·API 전체에 로그인(HTTP Basic)을 요구. 운영은 앞단 Caddy 인증이 이미 적용돼 있어 **비워 둠** (앞단 Caddy와 다른 값을 넣으면 로그인이 충돌함). **앱을 단독으로 공개할 때만 설정** |
-| `PUBLIC_BASE_URL` | 알림 메일 속 링크(웹 메일함·첨부)의 기준 주소 |
+| `PUBLIC_BASE_URL` | 알림 메일 속 링크(웹 메일함·첨부·운영 알림)의 기준 주소. 비우면 운영은 배포 기본값(`.env.defaults`, https://kolmar.dmssh.store), 로컬은 `http://localhost:포트` |
 | `WEBHOOK_SECRET` | n8n 웹훅(실행·발송) 공유 비밀. 비우면 `SMTP_PASS`·`HELPER_AUTH`에서 자동으로 만든다 |
 
 - 기록 필드: 실제로 보낸 건만 `delivered: true`·`deliveredAt`이 찹니다. `sentAt`은 처리(승인) 시각입니다. xlsx '발송 시각'은 `deliveredAt`만 씁니다.
