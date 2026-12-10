@@ -46,4 +46,28 @@ function runNode(file, items, ctx = {}) {
     console.log(`   ${e['수신일시']} | ${e['발신자명']} | ${e['고객사명']} | ${e['문의유형']} | ${e['제품 분류']} | ${e['요구일자']}`);
   }
   console.log('\n완료:', JSON.stringify(done[0].json));
+
+  // 기본 20건 테스트 실행 시 신호등 분포 및 신호등↔행동 1:1 일관성 불변식 검증
+  if (!idArg && !noise) {
+    const assert = require('assert');
+    assert.deepStrictEqual(done[0].json.signals, { 초록: 11, 노랑: 6, 빨강: 3 }, `신호등 분포 불일치: ${JSON.stringify(done[0].json.signals)}`);
+    for (const { json: m } of items) {
+      if (m.judgement.signal === '초록') {
+        assert.strictEqual(m.draft.kind, '담당자 전달 요약', `${m.id} 초록은 담당자 전달 요약이어야 함`);
+        assert.strictEqual(m.review.type, '전달 승인', `${m.id} 초록은 전달 승인이이어야 함`);
+      } else if (m.judgement.signal === '노랑') {
+        assert.strictEqual(m.draft.kind, '고객사 정보 확인 요청', `${m.id} 노랑은 고객사 정보 확인 요청이어야 함`);
+        assert.strictEqual(m.review.type, '고객 회신', `${m.id} 노랑은 고객 회신이어야 함`);
+      } else if (m.judgement.signal === '빨강') {
+        assert.strictEqual(m.draft.kind, '고객사 첨부 재전송 요청', `${m.id} 빨강은 고객사 첨부 재전송 요청이어야 함`);
+        assert.strictEqual(m.review.type, '고객 회신', `${m.id} 빨강은 고객 회신이어야 함`);
+      }
+    }
+    const byId = Object.fromEntries(items.map((x) => [x.json.id, x.json]));
+    for (const id of ['F02', 'F04', 'F09', 'F18']) {
+      assert.strictEqual(byId[id].judgement.signal, '초록', `${id} 초록 확인`);
+      assert.strictEqual(byId[id].review.type, '전달 승인', `${id} 전달 승인 확인`);
+    }
+    assert.ok(byId.F06.language.needsTranslation && byId.F06.draft.bodyCustomer, 'F06 외국어 영문 초안 생성 확인');
+  }
 })();

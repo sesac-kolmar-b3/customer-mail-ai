@@ -369,10 +369,10 @@ return $input.all().map((it) => {
   const selfContainer = SELF_CONTAINER.test(srcText);
   if (noBody && blank('의뢰\\s*구분') && !selfContainer && inquiryType && !/^\(/.test(inquiryType)) { checks.push(`의뢰서 '의뢰 구분' 칸이 비어 있고 다른 근거도 없어 문의유형 "${inquiryType}" → (누락)`); inquiryType = '(누락)'; }
   if ((!inquiryType || /^\(/.test(inquiryType)) && selfContainer) { checks.push('"용기 자체 수급" 언급 → 문의유형 제형 개발'); inquiryType = '제형 개발'; }
-  // 고객이 품목·내용물을 아직 정하지 않았다고 밝혔는지 (밝혔으면 제품 분류를 묻지 않는다)
-  const productUndecided = (srcText.split(/[\n.。]/)).some((l) => PRODUCT_WORD.test(l) && UNDECIDED.test(l) && !/일정|날짜|납기|date|fecha/i.test(l));
+  // 고객이 품목·내용물을 아직 정하지 않았다고 밝혔는지 (용기 소싱 선검토 판정에 사용)
+  const productUndecided = (srcText.split(/[\n.。,;]/)).some((l) => PRODUCT_WORD.test(l) && UNDECIDED.test(l) && !/일정|날짜|납기|date|fecha/i.test(l));
   if (noBody && blank('제품\\s*분류') && category && !/^\(/.test(category)) { checks.push(`의뢰서 '제품 분류' 칸이 비어 있어 제품 분류 "${category}" → (누락)`); category = '(누락)'; }
-  if ((!category || /^\(누락\)$/.test(category)) && productUndecided) category = '(누락: 내용물 미정)';
+  if ((!category || /^\(누락(?::\s*.*미정)?\)$/.test(category)) && productUndecided) category = '(누락: 내용물 미정)';
   // AI가 '(누락: 내용물 미정)'이라 답해도 메일에 미정이라고 밝힌 문장이 없으면 그냥 누락 → 초안에서 고객에게 제품 품목을 묻는다 (예: F07)
   if (/^\(누락:\s*내용물 미정\)$/.test(category || '') && !productUndecided) { checks.push('메일에 내용물 미정이라는 문장이 없어 제품 분류 "(누락: 내용물 미정)" → (누락)'); category = '(누락)'; }
   // 제품 분류 대분류 검증 (CA-060): 허용 8종 밖이면 알려진 동의어로 정규화
@@ -453,8 +453,13 @@ return $input.all().map((it) => {
   else extracted['요구일자'] = due.original ? `(날짜 없음: "${due.original}")` : '';
 
   // 필수값 검사
+  // 용기 소싱 요청이면서 고객이 내용물 미정을 명시한 경우(구체 후보 모호가 아닌 '(누락: 내용물 미정)'):
+  // 용기 사양 선검토 대상이므로 '제품 분류'를 필수 누락으로 보지 않는다 (다른 누락·불일치·첨부 차단이 없으면 초록)
+  const containerPreReview = extracted['문의유형'] === '용기 소싱'
+    && /^\(누락:\s*내용물 미정\)$/.test(extracted['제품 분류'] || '')
+    && productUndecided;
   const REQUIRED = ['수신일시', '발신자명', '발신자 이메일', '고객사명', '이메일 제목', '문의유형', '제품 분류'];
-  const missing = REQUIRED.filter((k) => isMissing(extracted[k]));
+  const missing = REQUIRED.filter((k) => isMissing(extracted[k]) && !(containerPreReview && k === '제품 분류'));
 
   const reasons = [];
   let signal = '초록';
@@ -473,6 +478,7 @@ return $input.all().map((it) => {
     if (conflicts.length) { signal = '노랑'; reasons.push(`본문·첨부 불일치: ${conflicts.join('; ')}`); }
   } else if (missing.length) reasons.push(`(참고) 필수값 확인 불가: ${missing.join(', ')}`);
   if (signal === '초록') reasons.push('필수값 모두 확인, 첨부 이상 없음');
+  if (containerPreReview) reasons.push('내용물 미정 명시 — 용기 선검토 대상');
 
   // 우선순위: 오늘(KST)부터 고객사 희망일까지 남은 일수. 화면은 열 때마다 같은 기준으로 다시 계산한다.
   const urgent = a.urgent_expressions || [];
@@ -567,7 +573,8 @@ return $input.all().map((it) => {
       basis, dueType: due.type, deferred, kolmarProposes: due.type === '없음' && kolmarProposes, replyBy, urgentExpressions: urgent, judgedOn: today },
     dateCheck,
     checks, // LLM 값 자동 보정·검증 기록 (참고)
-    productUndecided, // 고객이 품목·내용물 미정이라고 밝힘 → 제품 분류를 묻지 않음
+    productUndecided, // 고객이 품목·내용물 미정이라고 밝힘
+    containerPreReview, // 용기 소싱 + 내용물 미정 명시 → 용기 선검토 대상 (초록 허용)
   };
   const language = { code: langCode, name: LANG[langCode] || `외국어 (${langCode})`, needsTranslation: langCode !== 'ko' };
 

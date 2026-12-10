@@ -1,10 +1,10 @@
 // [담당자 알림 생성] 수신자 라우팅 + 알림 메일(HTML) 생성 + 영업 검토 상태(review)
-//  담당자 전달(초록, 고객에게 물을 항목 없는 노랑): 문의유형별 담당자 (제형 개발 → 이수민, 용기 소싱 → 한서진,
+//  초록 (담당자 전달): 문의유형별 담당자 (제형 개발 → 이수민, 용기 소싱 → 한서진,
 //        혼합 → 이수민 받는 사람 + 한서진 참조). 영업 담당자는 참조하지 않는다.
-//        → '승인 대기'. 영업 담당자가 [승인·전달] 또는 [수정 후 전달]해야 전달된다. 자동 전달 없음.
-//        (희망 일정이 불명확하면 07_drafts.js가 고객 희망 일정 확인 회신 초안만 만든다 → 아래 고객 회신으로 처리)
-//  노랑·빨강 고객 회신: 영업 담당자(김지훈)에게만 — 고객 회신 초안 검토 요청
-//        → 고객 회신도 '승인 대기'. 영업 담당자가 [승인·전송] 또는 [수정 후 전송]해야 고객에게 간다.
+//        → '전달 승인' / '승인 대기'. 영업 담당자가 [승인·전달] 또는 [수정 후 전달]해야 전달된다. 자동 전달 없음.
+//        (희망 일정이 상대 표현·미정이거나 내용물 미정 용기 선검토여도 초록은 항상 담당자 전달 승인)
+//  노랑·빨강 (고객 회신): 영업 담당자(김지훈)에게만 — 고객 회신 초안 검토 요청
+//        → '고객 회신' / '승인 대기'. 영업 담당자가 [승인·전송] 또는 [수정 후 전송]해야 고객에게 간다.
 //  알림 메일 본문: 신호등 + AI 3줄 요약 (우선순위는 넣지 않음 — 2026-12-07) + (노랑·빨강) 회신 초안 + 메일 원문 + 원본 첨부. 추출값 표는 넣지 않는다.
 //  영업 자동 알림(salesAlert, 2026-12-10 결정): 세 색 모두 분석 직후 영업 담당자에게 메일로 보낸다 (n8n '영업 자동 알림 (SMTP)').
 //        단, 실제 메일함(IMAP) 수신 메일만 보낸다. 테스트 세트 실행 결과는 salesAlert를 남기되 미발송(테스트 실행 — 알림 생략)으로 기록.
@@ -59,7 +59,7 @@ function html(m, to, heading, alert) {
     <div style="border:1px dashed #9aa0a6;border-radius:8px;padding:12px;background:#fff">
       <div style="font-size:12px;color:#5f6368">받는 사람: ${esc(cd.to)}<br>제목: ${esc(cd.subject)}</div><hr style="border:none;border-top:1px solid #eee">
       <div style="white-space:normal">${nl(cd.bodyKo)}</div>
-      ${cd.bodyCustomer ? `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:#5f6368">참고: 고객 발송용 영문 초안</summary><div>${nl(cd.bodyCustomer)}</div></details>` : ''}
+      ${cd.bodyCustomer ? `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:#5f6368">고객 발송용 영문 초안</summary><div>${nl(cd.bodyCustomer)}</div></details>` : ''}
     </div>`);
   // 담당자 전달 요약은 이 메일 자체이므로 초안 블록을 붙이지 않는다
   const draftBlock = d.kind === '담당자 전달 요약' ? '' : custBlock(d, '고객 회신 초안');
@@ -97,8 +97,8 @@ return $input.all().map((it) => {
   const type = e['문의유형'] || '';
   const mixed = type.includes('제형 개발') && type.includes('용기 소싱');
   const typeStaff = mixed ? [STAFF.formula, STAFF.container] : type === '용기 소싱' ? [STAFF.container] : [STAFF.formula];
-  // 담당자 전달(초록, 또는 고객에게 물을 항목이 없는 노랑)인지 — 07_drafts.js가 정한 초안 종류로 판단
-  const forward = !!(m.draft && m.draft.kind === '담당자 전달 요약');
+  // 신호등 ↔ 행동 1:1 일관화: 초록 = 담당자 전달 승인, 노랑·빨강 = 고객 회신 승인
+  const forward = !!(m.extracted && j.signal === '초록' && m.draft && m.draft.kind === '담당자 전달 요약');
   // 수신자 (2026-12-04 사용자 결정): 담당자 전달에는 영업 담당자를 참조하지 않는다.
   //  참조는 혼합 문의일 때만 — 제형 개발 담당자에게 보내면서 용기 소싱 담당자를 참조
   //  영업 담당자 검토 요청(노랑·빨강 고객 회신)은 영업 담당자에게만 (담당자 참조 없음)

@@ -200,10 +200,16 @@ async function test(name, fn) {
     assert.strictEqual(rowMap.F15['전달 대상'], '제형 개발 담당자 (이수민)');
     assert.ok(rowMap.F15['수정 사항'].includes('초록'));
 
-    // 신호등 분포: 초록 10, 노랑 7, 빨강 3
+    // F18: 용기 소싱 + 내용물 미정 명시 → 초록(용기 선검토 대상) 정합 확인
+    assert.strictEqual(rowMap.F18['예상 신호등'], '초록');
+    assert.strictEqual(rowMap.F18['전달 대상'], '용기 소싱 담당자 (한서진)');
+    assert.ok(rowMap.F18['판정 사유'].includes('용기 선검토 대상'));
+    assert.ok(rowMap.F18['수정 사항'].includes('초록'));
+
+    // 신호등 분포: 초록 11, 노랑 6, 빨강 3
     const counts = { 초록: 0, 노랑: 0, 빨강: 0 };
     for (const r of Object.values(rowMap)) counts[r['예상 신호등']]++;
-    assert.deepStrictEqual(counts, { 초록: 10, 노랑: 7, 빨강: 3 });
+    assert.deepStrictEqual(counts, { 초록: 11, 노랑: 6, 빨강: 3 });
 
     // 예상 우선순위 전 20건 비어 있지 않음 확인
     for (const [id, r] of Object.entries(rowMap)) {
@@ -492,16 +498,28 @@ async function test(name, fn) {
     assert.ok(f16D.draft.bodyKo.includes('토너패드 / 미스트 중 진행하실 품목'), `F16 품목 질문 누락:\n${f16D.draft.bodyKo}`);
     assert.ok(f16D.draft.bodyKo.includes('희망 일정'), `F16 희망 일정 질문 누락:\n${f16D.draft.bodyKo}`);
 
-    // F18: (누락: 내용물 미정)은 여전히 고객에게 품목을 묻지 않음
+    // F18: 용기 소싱 + (누락: 내용물 미정) → 초록(용기 선검토 대상) + 담당자 전달 요약
     const f18J = runNode('06_judge.js', [{ json: { ...prep('F18'), analysis: fixtureById.F18.analysis } }]);
     const f18D = runNode('07_drafts.js', f18J)[0].json;
+    assert.strictEqual(f18D.judgement.signal, '초록');
+    assert.ok(f18D.judgement.reasons.some((r) => r.includes('용기 선검토 대상')));
     assert.strictEqual(f18D.draft.kind, '담당자 전달 요약');
 
-    // F09: 회사 "베이프리" + 발신자 "베이프리 디자인기획팀 (담당자명 미기재)" → 중복 없이 "안녕하세요, 베이프리 디자인기획팀 담당자님."
+    // F09: 초록 + 상대 기한("12월 말") → 담당자 전달 요약 생성 (희망 일정 확인 회신으로 빠지지 않음)
     const f09J = runNode('06_judge.js', [{ json: { ...prep('F09'), analysis: fixtureById.F09.analysis } }]);
     const f09D = runNode('07_drafts.js', f09J)[0].json;
-    assert.ok(f09D.draft.bodyKo.startsWith('안녕하세요, 베이프리 디자인기획팀 담당자님.'), `F09 인사말 중복:\n${f09D.draft.bodyKo.split('\n')[0]}`);
-    assert.strictEqual(f09D.draft.bodyKo.includes('베이프리 베이프리'), false);
+    assert.strictEqual(f09D.judgement.signal, '초록');
+    assert.strictEqual(f09D.draft.kind, '담당자 전달 요약');
+
+    // 부서명 인사말 중복 제거 회귀 검증: 노랑 고객 회신에서 "베이프리" + "베이프리 디자인기획팀 (담당자명 미기재)" → 중복 없이 "안녕하세요, 베이프리 디자인기획팀 담당자님."
+    const deptYellowJ = runNode('06_judge.js', [{
+      json: { ...prep('F09'), analysis: { ...fixtureById.F09.analysis, product_category: '(누락)' } },
+    }]);
+    const deptYellowD = runNode('07_drafts.js', deptYellowJ)[0].json;
+    assert.strictEqual(deptYellowD.judgement.signal, '노랑');
+    assert.strictEqual(deptYellowD.draft.kind, '고객사 정보 확인 요청');
+    assert.ok(deptYellowD.draft.bodyKo.startsWith('안녕하세요, 베이프리 디자인기획팀 담당자님.'), `인사말 중복:\n${deptYellowD.draft.bodyKo.split('\n')[0]}`);
+    assert.strictEqual(deptYellowD.draft.bodyKo.includes('베이프리 베이프리'), false);
 
     // 본문↔첨부 불일치: 필수값 완비여도 conflicts 있으면 노랑 + 고객 확인 초안 (한/영)
     const conflictIn = {
@@ -553,7 +571,7 @@ async function test(name, fn) {
       it = runNode('06_judge.js', it);
       assert.notStrictEqual(it[0].json.judgement.signal, '빨강', `${id} 빨강 오판 발생`);
       if (id === 'F15') assert.strictEqual(it[0].json.judgement.signal, '초록');
-      if (id === 'F18') assert.strictEqual(it[0].json.judgement.signal, '노랑');
+      if (id === 'F18') assert.strictEqual(it[0].json.judgement.signal, '초록');
     }
 
     // 2) 진짜 깨진 PDF (%PDF 시그니처 없음) → 손상(빨강)
@@ -660,11 +678,13 @@ async function test(name, fn) {
     assert.ok(!/const hot = /.test(htmlSrc) && htmlSrc.includes('시간순 = 받은 시각 최신 순만'), 'mail.html 시간순 긴급 고정 제거·주석 갱신 확인');
   });
 
-  // ── 7. 후속 보완 ①: mail.html delivered 표시 반영 및 확인 문구 정리 ──
-  await test('후속 보완 ① mail.html delivered 분기(실제 발송/미발송/승인 완료 · 미발송) + 구형 데이터 호환 + 문구 제거', () => {
+  // ── 7. 후속 보완 ①: mail.html delivered 표시 반영 및 '실제 발송'·✅ 제거 ──
+  await test('후속 보완 ① mail.html delivered 분기(발송 완료/미발송/승인 완료 · 미발송) + 구형 데이터 호환 + "실제 발송"·✅ 제거', () => {
     const htmlSrc = fs.readFileSync(MAIL_HTML_PATH, 'utf8');
     assert.strictEqual(htmlSrc.includes('실제 메일은 발송되지 않고'), false, '"실제 메일은 발송되지 않고" 문구가 남아 있음');
-    assert.strictEqual(htmlSrc.includes("n.delivered === true ? '실제 발송' : '미발송'"), true, 'notif/sent delivered 분기 누락');
+    assert.strictEqual(htmlSrc.includes('실제 발송'), false, '"실제 발송" 문구가 mail.html에 남아 있음');
+    assert.strictEqual(htmlSrc.includes('✅'), false, '✅ 체크 아이콘이 mail.html에 남아 있음');
+    assert.strictEqual(htmlSrc.includes("n.delivered === true ? '발송 완료' : '미발송'"), true, 'notif/sent delivered 분기 누락');
     assert.strictEqual(htmlSrc.includes('발송 시뮬레이션</span>'), false, '하드코딩된 발송 시뮬레이션 문구 잔존');
     assert.strictEqual(htmlSrc.includes("email: 'jihoon.kim@kolmar-test.example'"), true, 'STAFF S01 가상 주소 반영 누락');
 
@@ -696,7 +716,7 @@ async function test(name, fn) {
       return { rvTag, sentReplyBox, approvalBox };
     `)();
 
-    // 1) 고객 회신 delivered=false → "승인 완료 · 미발송"
+    // 1) 고객 회신 delivered=false → "승인 완료 · 미발송" 유지
     const replyNotSent = {
       review: {
         type: '고객 회신', status: '발송 완료', sentAt: '2026-12-10T01:00:00Z',
@@ -706,15 +726,16 @@ async function test(name, fn) {
     assert.ok(helpers.rvTag(replyNotSent).includes('승인 완료 · 미발송'), `rvTag(미발송): ${helpers.rvTag(replyNotSent)}`);
     assert.ok(helpers.sentReplyBox(replyNotSent).includes('승인 완료 · 미발송'), `sentReplyBox(미발송): ${helpers.sentReplyBox(replyNotSent)}`);
 
-    // 2) 고객 회신 delivered=true → "실제 발송"
+    // 2) 고객 회신 delivered=true → "전송 완료" / "고객 회신 발송 완료" ("실제 발송" 문구 없음)
     const replySent = {
       review: {
         type: '고객 회신', status: '발송 완료', sentAt: '2026-12-10T01:00:00Z',
         sent: { to: 'a@partner.example', subject: '회신', body: '본문', delivered: true, deliveredAt: '2026-12-10T01:00:02Z', delivery: 'n8n SMTP 실제 발송' },
       },
     };
-    assert.ok(helpers.rvTag(replySent).includes('실제 발송'), `rvTag(실제 발송): ${helpers.rvTag(replySent)}`);
-    assert.ok(helpers.sentReplyBox(replySent).includes('실제 발송'), `sentReplyBox(실제 발송): ${helpers.sentReplyBox(replySent)}`);
+    assert.ok(helpers.rvTag(replySent).includes('전송 완료') && !helpers.rvTag(replySent).includes('실제'), `rvTag(발송 완료): ${helpers.rvTag(replySent)}`);
+    const sentReplyHtml = helpers.sentReplyBox(replySent);
+    assert.ok(sentReplyHtml.includes('고객 회신 발송 완료') && !sentReplyHtml.includes('실제 발송'), `sentReplyBox(발송 완료): ${sentReplyHtml}`);
 
     // 3) 고객 회신 구형 데이터(delivered 필드 없음) → 깨지지 않고 기존 문구 유지
     const replyLegacy = {
@@ -726,7 +747,7 @@ async function test(name, fn) {
     assert.ok(helpers.rvTag(replyLegacy).includes('전송 완료'));
     assert.ok(helpers.sentReplyBox(replyLegacy).includes('고객 회신 발송 완료'));
 
-    // 4) 담당자 전달 approvalBox & rvTag: delivered=true / false / undefined
+    // 4) 담당자 전달 approvalBox & rvTag: delivered=true / false / undefined ("실제 발송"·✅ 없음)
     const makeFwd = (extraNotif) => ({
       review: { type: '전달 승인', status: '전달 완료', edited: false },
       notification: {
@@ -737,12 +758,14 @@ async function test(name, fn) {
     const fwdOk = makeFwd({ delivered: true, deliveredAt: '2026-12-10T01:00:01Z' });
     const fwdNo = makeFwd({ delivered: false, deliveredAt: null, notSentReason: 'SMTP 미설정' });
     const fwdLegacy = makeFwd({});
-    assert.ok(helpers.rvTag(fwdOk).includes('실제 발송'));
-    assert.ok(helpers.approvalBox(fwdOk).includes('실제 발송했습니다'));
+    assert.ok(helpers.rvTag(fwdOk).includes('전달 완료') && !helpers.rvTag(fwdOk).includes('실제'));
+    const fwdOkHtml = helpers.approvalBox(fwdOk);
+    assert.ok(fwdOkHtml.includes('발송했습니다') && !fwdOkHtml.includes('실제') && !fwdOkHtml.includes('✅'), fwdOkHtml);
     assert.ok(helpers.rvTag(fwdNo).includes('승인 완료 · 미발송'));
     assert.ok(helpers.approvalBox(fwdNo).includes('미발송') && helpers.approvalBox(fwdNo).includes('SMTP 미설정'));
     assert.ok(helpers.rvTag(fwdLegacy).includes('전달 완료'));
-    assert.ok(helpers.approvalBox(fwdLegacy).includes('전달했습니다'));
+    const fwdLegacyHtml = helpers.approvalBox(fwdLegacy);
+    assert.ok(fwdLegacyHtml.includes('전달했습니다') && !fwdLegacyHtml.includes('✅'), fwdLegacyHtml);
 
     // 5) 영업 자동 알림(salesAlert)은 담당자 전달(notification)과 따로 표시 ('담당자 확인 요청' 라벨 + 초록/노랑·빨강 문구 + 툴팁 시각)
     const saSrc = htmlSrc.match(/function salesAlertRow\(r\) \{[\s\S]*?\n\}/);
@@ -1251,6 +1274,332 @@ async function test(name, fn) {
     } finally {
       Module._load = origLoad;
     }
+  });
+
+  // ── 13. 신호등 ↔ 행동 1:1 불변식 · 일반 규칙 · 임의 합성 메일 검증 ──
+  await test('신호등↔행동 1:1 불변식(20건 전수 20/20 + 합성 메일: 용기 선검토·초록 상대기한·다국어 영문 초안)', async () => {
+    // 1) 20건 데이터셋 전체 파이프라인(01→02→03→05→06→07→11→08)
+    let items = mails.map((m) => ({ json: { ...m, llm: { enabled: false } } }));
+    items = runNode('01_cleanse.js', items).filter((x) => x.json.cleanse.status === '통과');
+    items = runNode('02_attachment_scan.js', items);
+    items = runNode('03_build_ai_request.js', seedCustomers.map((json) => ({ json })), { '첨부 스캔': items });
+    items = runNode('05_mock_analyze.js', items);
+    items = runNode('06_judge.js', items);
+    items = runNode('07_drafts.js', items);
+    items = runNode('11_customer.js', [], { '초안 생성': items, '고객 목록 조회': seedCustomers.map((json) => ({ json })), '문의 이력 조회': [] });
+    items = runNode('08_notify.js', items);
+
+    const byRes = Object.fromEntries(items.map((x) => [x.json.id, x.json]));
+    const dist = { 초록: 0, 노랑: 0, 빨강: 0 };
+    for (const { json: m } of items) {
+      dist[m.judgement.signal]++;
+      if (m.judgement.signal === '초록') {
+        assert.strictEqual(m.draft.kind, '담당자 전달 요약', `${m.id} 초록인데 담당자 전달 요약 아님: ${m.draft.kind}`);
+        assert.strictEqual(m.review.type, '전달 승인', `${m.id} 초록인데 review.type이 전달 승인 아님: ${m.review.type}`);
+        assert.strictEqual(m.dateDraft, null, `${m.id} 초록 메일 dateDraft는 null`);
+        assert.notStrictEqual(m.notification.to[0].id, 'S01', `${m.id} 초록 메일은 제형/용기 담당자에게 라우팅`);
+      } else if (m.judgement.signal === '노랑') {
+        assert.strictEqual(m.draft.kind, '고객사 정보 확인 요청', `${m.id} 노랑인데 고객사 정보 확인 요청 아님: ${m.draft.kind}`);
+        assert.strictEqual(m.review.type, '고객 회신', `${m.id} 노랑인데 review.type이 고객 회신 아님: ${m.review.type}`);
+        assert.strictEqual(m.draft.to, m.from.email, `${m.id} 노랑 회신 대상 불일치`);
+      } else if (m.judgement.signal === '빨강') {
+        assert.strictEqual(m.draft.kind, '고객사 첨부 재전송 요청', `${m.id} 빨강인데 고객사 첨부 재전송 요청 아님: ${m.draft.kind}`);
+        assert.strictEqual(m.review.type, '고객 회신', `${m.id} 빨강인데 review.type이 고객 회신 아님: ${m.review.type}`);
+        assert.strictEqual(m.draft.to, m.from.email, `${m.id} 빨강 회신 대상 불일치`);
+      }
+    }
+    assert.deepStrictEqual(dist, { 초록: 11, 노랑: 6, 빨강: 3 }, `신호등 분포 불일치: ${JSON.stringify(dist)}`);
+
+    // F02·F04·F09·F18 모두 초록 + 담당자 전달 승인 + 올바른 담당자 라우팅
+    for (const [id, staffName] of [['F02', '이수민'], ['F04', '한서진'], ['F09', '한서진'], ['F18', '한서진']]) {
+      assert.strictEqual(byRes[id].judgement.signal, '초록', `${id} 초록이어야 함`);
+      assert.strictEqual(byRes[id].draft.kind, '담당자 전달 요약', `${id} 담당자 전달 요약이어야 함`);
+      assert.strictEqual(byRes[id].review.type, '전달 승인', `${id} 전달 승인이이어야 함`);
+      assert.strictEqual(byRes[id].notification.to[0].name, staffName, `${id} 담당자 라우팅 불일치`);
+    }
+    assert.ok(byRes.F18.judgement.reasons.some((r) => r.includes('용기 선검토 대상')));
+
+    // F06 (스페인어, 노랑) 영문 초안 정상 생성 (mock 및 LLM 음역 발신자명 모두 원문 성함 사용)
+    assert.strictEqual(byRes.F06.language.needsTranslation, true);
+    assert.ok(byRes.F06.draft.bodyCustomer.includes('Dear Lucía Fernández,'), `F06 mock 영문 인사말: ${byRes.F06.draft.bodyCustomer}`);
+    assert.ok(byRes.F06.draft.bodyCustomer.includes('Your company / brand name'));
+    const f06Llm = runNode('07_drafts.js', runNode('06_judge.js', [{ json: { ...byId.F06, receivedAt: '2026-11-12 09:05', attachmentScan: { results: [], hasBlocking: false, mentionedButMissing: false }, analysis: fixtureById.F06.analysis } }]))[0].json;
+    assert.ok(f06Llm.draft.bodyCustomer.startsWith('Dear Lucía Fernández,'), `F06 LLM 영문 인사말에 한글 음역이 남으면 안 됨: ${f06Llm.draft.bodyCustomer.split('\n')[0]}`);
+
+    // 정답표와 20건 신호등 일치율 20/20 검증
+    const { sheets } = parseXlsx(ANSWER_KEY_PATH);
+    const ans = sheets['정답'];
+    const headers = ans[1].cells.map((h) => String(h || '').trim());
+    const sigIdx = headers.indexOf('예상 신호등');
+    let matchCnt = 0;
+    for (let r = 2; r <= 21; r++) {
+      const id = (ans[r].cells[0] || '').trim();
+      const exp = (ans[r].cells[sigIdx] || '').trim();
+      assert.strictEqual(byRes[id].judgement.signal, exp, `정답표 불일치(${id}): got=${byRes[id].judgement.signal}, exp=${exp}`);
+      matchCnt++;
+    }
+    assert.strictEqual(matchCnt, 20);
+
+    // 2) 완전히 새로운 임의 합성 메일(비 F-ID) 일반화 규칙 검증
+    const makeSyn = (id, overrides, analysis) => ({
+      json: {
+        id,
+        receivedAt: '2026-12-10 11:00',
+        originalTz: 'UTC+09:00',
+        dateRaw: '2026-12-10 (목) 11:00',
+        subject: '문의',
+        from: { name: '김고객', email: 'client@syn-brand.example', raw: '김고객 <client@syn-brand.example>' },
+        to: { email: 'jihoon.kim@kolmar-test.example', raw: 'jihoon.kim@kolmar-test.example' },
+        declaredAttachments: [],
+        attachments: [],
+        attachmentScan: { results: [], hasBlocking: false, declaredButMissing: false, mentionedButMissing: false, summary: '첨부 없음' },
+        body: '',
+        analysisMeta: { engine: 'OpenAI', model: 'gpt-5.4-mini', error: '' },
+        ...overrides,
+        analysis: {
+          language: 'ko', inquiry_type: '용기 소싱', sender_name: '김고객', company: '신규코스메틱',
+          product_category: '스킨케어 / 크림', product_name: '', texture: '', color: '', efficacy: '', concept: '',
+          certification: '', other: '', due_date: { type: '명시', original: '2027-02-10', normalized: '2027-02-10' },
+          urgent_expressions: [], attachment_mentioned: false, attachment_findings: '', conflicts: [],
+          product_candidates: [], summary: ['용기 소싱 · 신규코스메틱 · 용기', '50mL 에어리스 용기', '희망일 2027-02-10'],
+          translation_ko: { subject: '', segments: [] },
+          ...analysis,
+        },
+      },
+    });
+
+    const synItems = [
+      // (A) 한국어 용기 소싱 + 내용물 미정 명시 → 초록 + 한서진 전달 승인
+      makeSyn('SYN_CONT_UNDEC_KO', {
+        subject: '신규 라인 에어리스 용기 소싱 문의',
+        body: '안녕하세요, 신규코스메틱 김고객입니다. 내용물은 아직 정해지지 않아 용기 먼저 알아봐 주세요. 50mL 에어리스 용기, 2027-02-10 입고 희망합니다.',
+      }, { product_category: '(누락)' }),
+      // (B) 영어 용기 소싱 + 내용물 미정 명시 → 초록 + 한서진 전달 승인
+      makeSyn('SYN_CONT_UNDEC_EN', {
+        subject: 'Airless bottle packaging sourcing inquiry',
+        from: { name: 'Alex Morgan', email: 'alex@lumina.example', raw: 'Alex Morgan <alex@lumina.example>' },
+        body: 'Hello, I am Alex Morgan at Lumina Beauty. We need packaging sourcing for a 50mL matte white airless bottle. The formula contents are not yet decided, so please source the packaging first. Target date: 2027-02-10.',
+      }, { language: 'en', sender_name: '알렉스 모건 (Alex Morgan)', company: '루미나 뷰티 (Lumina Beauty)', product_category: '(누락: 내용물 미정)' }),
+      // (C) 제형 개발 + 내용물 미정 명시 → 용기 소싱이 아니므로 노랑 + 고객 정보 확인 회신 (제품 품목 질문 필수)
+      makeSyn('SYN_FORM_UNDEC', {
+        subject: '신규 제형 개발 문의',
+        body: '안녕하세요, 신규코스메틱 김고객입니다. 내용물은 아직 미정인데 제형 개발 의뢰드립니다. 2027-02-10까지 샘플 원합니다.',
+      }, { inquiry_type: '제형 개발', product_category: '(누락: 내용물 미정)' }),
+      // (D) 용기 소싱 + 내용물 미정 명시 + 고객사명 누락 → 노랑, 회사명만 질문(제품 품목은 묻지 않음)
+      makeSyn('SYN_CONT_UNDEC_NO_CO', {
+        subject: '용기 소싱 문의',
+        body: '안녕하세요, 김고객입니다. 내용물은 아직 확정 전이라 용기 먼저 문의드립니다. 2027-02-10 희망합니다.',
+      }, { company: '(누락)', product_category: '(누락: 내용물 미정)' }),
+      // (E) 초록 + 상대 기한 + 혼합 문의 → 초록 + 담당자 전달 요약(이수민 to, 한서진 cc)
+      makeSyn('SYN_GREEN_MIXED_REL', {
+        subject: '크림 제형 및 용기 일괄 의뢰',
+        body: '안녕하세요, 신규코스메틱 김고객입니다. 수분 크림 제형 개발과 50mL 단지 용기 소싱을 함께 요청드립니다. 1월 중순쯤 샘플 받고 싶습니다.',
+      }, { inquiry_type: '제형 개발 + 용기 소싱', product_category: '스킨케어 / 크림', due_date: { type: '상대', original: '1월 중순', normalized: '2027-01-15' } }),
+      // (F) 초록 + 날짜 없음 → 초록 + 담당자 전달 요약 (고객 회신으로 빠지지 않음)
+      makeSyn('SYN_GREEN_NODATE', {
+        subject: '선크림 제형 개발 의뢰',
+        body: '안녕하세요, 신규코스메틱 김고객입니다. SPF50+ 선크림 제형 개발 문의드립니다.',
+      }, { inquiry_type: '제형 개발', product_category: '선케어 / 선크림', due_date: { type: '없음', original: '', normalized: '' } }),
+      // (G) 외국어(프랑스어) 누락 메일 → 노랑 + 고객 회신 + 영문 bodyCustomer 생성
+      makeSyn('SYN_FR_YELLOW', {
+        subject: 'Demande de développement de sérum',
+        from: { name: 'Claire Dupont', email: 'claire@atelier-paris.example', raw: 'Claire Dupont <claire@atelier-paris.example>' },
+        body: 'Bonjour, nous souhaitons développer un sérum hydratant pour notre nouvelle gamme. Merci de nous répondre avant le 2027-02-10. Cordialement, Claire Dupont',
+      }, { language: 'fr', inquiry_type: '제형 개발', sender_name: '클레르 뒤퐁 (Claire Dupont)', company: '(누락)', product_category: '스킨케어 / 세럼' }),
+      // (H) 외국어(일본어) 빨강(첨부 손상) 메일 → 빨강 + 고객 회신 + 영문 bodyCustomer 생성
+      makeSyn('SYN_JA_RED', {
+        subject: '化粧水容器のソーシングについて',
+        from: { name: '佐藤花子', email: 'sato@sakura-cosme.example', raw: '佐藤花子 <sato@sakura-cosme.example>' },
+        body: 'こんにちは。さくらコスメの佐藤花子です。化粧水ボトルの仕様書を添付します。ご確認お願いいたします。',
+        declaredAttachments: ['spec.xlsx'],
+        attachments: [{ name: 'spec.xlsx', storedFile: 'spec.xlsx', size: 120, ext: 'xlsx' }],
+        attachmentScan: { results: [{ name: 'spec.xlsx', status: '손상', issue: '파일 손상', detail: 'ZIP 손상' }], hasBlocking: true, declaredButMissing: false, mentionedButMissing: false, summary: 'spec.xlsx: 손상' },
+      }, { language: 'ja', inquiry_type: '용기 소싱', sender_name: '사토 하나코 (佐藤花子)', company: '사쿠라코스메 (さくらコスメ)', product_category: '스킨케어 / 토너', due_date: { type: '없음', original: '', normalized: '' } }),
+    ];
+
+    const synOut = runNode('08_notify.js', runNode('07_drafts.js', runNode('06_judge.js', synItems)));
+    const synById = Object.fromEntries(synOut.map((x) => [x.json.id, x.json]));
+
+    // 모든 합성 메일 신호등 ↔ 행동 1:1 불변식 검증
+    for (const { json: m } of synOut) {
+      if (m.judgement.signal === '초록') {
+        assert.strictEqual(m.draft.kind, '담당자 전달 요약', `${m.id} 초록 불변식 위반`);
+        assert.strictEqual(m.review.type, '전달 승인', `${m.id} 초록 review 불변식 위반`);
+      } else if (m.judgement.signal === '노랑') {
+        assert.strictEqual(m.draft.kind, '고객사 정보 확인 요청', `${m.id} 노랑 불변식 위반`);
+        assert.strictEqual(m.review.type, '고객 회신', `${m.id} 노랑 review 불변식 위반`);
+      } else {
+        assert.strictEqual(m.draft.kind, '고객사 첨부 재전송 요청', `${m.id} 빨강 불변식 위반`);
+        assert.strictEqual(m.review.type, '고객 회신', `${m.id} 빨강 review 불변식 위반`);
+      }
+    }
+
+    assert.strictEqual(synById.SYN_CONT_UNDEC_KO.judgement.signal, '초록');
+    assert.ok(synById.SYN_CONT_UNDEC_KO.judgement.reasons.some((r) => r.includes('용기 선검토 대상')));
+    assert.strictEqual(synById.SYN_CONT_UNDEC_KO.notification.to[0].name, '한서진');
+
+    assert.strictEqual(synById.SYN_CONT_UNDEC_EN.judgement.signal, '초록');
+    assert.strictEqual(synById.SYN_CONT_UNDEC_EN.notification.to[0].name, '한서진');
+
+    assert.strictEqual(synById.SYN_FORM_UNDEC.judgement.signal, '노랑');
+    assert.ok(synById.SYN_FORM_UNDEC.draft.bodyKo.includes('제품 품목'), '제형 개발+내용물 미정은 제품 품목을 물어야 함');
+
+    assert.strictEqual(synById.SYN_CONT_UNDEC_NO_CO.judgement.signal, '노랑');
+    assert.deepStrictEqual(synById.SYN_CONT_UNDEC_NO_CO.judgement.missing, ['고객사명']);
+    assert.ok(synById.SYN_CONT_UNDEC_NO_CO.draft.bodyKo.includes('회사(브랜드)명'));
+    assert.strictEqual(synById.SYN_CONT_UNDEC_NO_CO.draft.bodyKo.includes('제품 품목'), false);
+
+    assert.strictEqual(synById.SYN_GREEN_MIXED_REL.judgement.signal, '초록');
+    assert.strictEqual(synById.SYN_GREEN_MIXED_REL.notification.to[0].name, '이수민');
+    assert.strictEqual(synById.SYN_GREEN_MIXED_REL.notification.cc[0].name, '한서진');
+
+    assert.strictEqual(synById.SYN_GREEN_NODATE.judgement.signal, '초록');
+    assert.strictEqual(synById.SYN_GREEN_NODATE.notification.to[0].name, '이수민');
+
+    assert.strictEqual(synById.SYN_FR_YELLOW.language.needsTranslation, true);
+    assert.strictEqual(synById.SYN_FR_YELLOW.judgement.signal, '노랑');
+    assert.ok(synById.SYN_FR_YELLOW.draft.bodyCustomer.startsWith('Dear Claire Dupont,'));
+    assert.ok(synById.SYN_FR_YELLOW.draft.bodyCustomer.includes('Your company / brand name'));
+
+    assert.strictEqual(synById.SYN_JA_RED.language.needsTranslation, true);
+    assert.strictEqual(synById.SYN_JA_RED.judgement.signal, '빨강');
+    assert.ok(synById.SYN_JA_RED.draft.bodyCustomer.startsWith('Dear 佐藤花子,'));
+    assert.ok(synById.SYN_JA_RED.draft.bodyCustomer.includes('spec.xlsx'));
+  });
+
+  // ── 14. mail.html UX 5건 실코드 추출·실행 검증 ──
+  await test('mail.html UX 5건: 받은편지함 총 건수 배지 · 외국어 기본 영문 · 보낸편지함 성함+이메일 · 받은편지함 완료 태그 · 문구 정리', () => {
+    const htmlSrc = fs.readFileSync(MAIL_HTML_PATH, 'utf8');
+    const extractFn = (re, name) => {
+      const m = htmlSrc.match(re);
+      assert.ok(m, `mail.html ${name} 추출 실패`);
+      return m[0];
+    };
+    const defaultLangSrc = extractFn(/function defaultDraftLang\([\s\S]*?\n\}/, 'defaultDraftLang');
+    const activeLangSrc = extractFn(/function activeDraftLang\([\s\S]*?\n\}/, 'activeDraftLang');
+    const parseRecSrc = extractFn(/function parseRecipient\([\s\S]*?\n\}/, 'parseRecipient');
+    const sentRecSrc = extractFn(/function sentRecipientHtml\([\s\S]*?\n\}/, 'sentRecipientHtml');
+    const rvTagSrc = extractFn(/function rvTag\(r\) \{[\s\S]*?\n\}/, 'rvTag');
+    const rowMailSrc = extractFn(/function rowMail\(r, f\) \{[\s\S]*?\n\}/, 'rowMail');
+    const composeCardSrc = extractFn(/function composeCard\([\s\S]*?\n\}/, 'composeCard');
+    const replyBoxSrc = extractFn(/function replyBox\(r, t = 'main'\) \{[\s\S]*?\n\}/, 'replyBox');
+    const sentReplySrc = extractFn(/function sentReplyBox\(r, t = 'main'\) \{[\s\S]*?\n\}/, 'sentReplyBox');
+    const renderNavSrc = extractFn(/function renderNav\(\) \{[\s\S]*?\n\}/, 'renderNav');
+
+    // (1) 받은편지함 옆 총 건수 배지: 모든 메일을 읽어도 총 건수 표시, 0건이면 미표시
+    assert.ok(renderNavSrc.includes('<span class="cnt">${f.items.length || \'\'}</span>'), 'renderNav 받은편지함 총 건수 배지 누락');
+    assert.strictEqual(renderNavSrc.includes('unreadCount'), false, 'renderNav에 unreadCount 분기가 남아 있음');
+
+    const sandbox = new Function(`
+      const ui = { me: 'S01', folder: 'inbox', sel: null, draftLang: null, draftLangId: null, read: new Set(['F01', 'F02']), edits: {} };
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const kstToday = () => '2026-12-10';
+      const todayDday = () => null;
+      const shortTime = (t) => t || '';
+      const gmailFrom = (r) => (r.from && (r.from.name || (r.from.email || '').split('@')[0])) || '(보낸 사람 없음)';
+      const addrOf = (r) => (r.from ? (r.from.name ? r.from.name + ' <' + r.from.email + '>' : r.from.email) : '');
+      const rv = (r) => r.review || { type: '고객 회신', status: '초안' };
+      const dateRv = (r) => (r.review && r.review.dateReply) || null;
+      const pendingReply = (r) => rv(r).type === '고객 회신' && ['승인 대기', '초안'].includes(rv(r).status) && r.draft && r.draft.to;
+      const pendingDate = () => false;
+      const dateSent = () => false;
+      const isSent = (r) => ['전달 완료', '발송 완료'].includes(rv(r).status) || dateSent(r);
+      const sentAtOf = (r) => r.composed ? r.sentAt : rv(r).type === '전달 승인' ? (r.notification && r.notification.sentAt) : rv(r).sentAt;
+      const svgI = () => '<svg/>';
+      const starBtn = () => '<button/>';
+      const sx = (t) => (t === 'date' ? 'D' : '');
+      const chip = (t) => '<span class="chip">' + esc(t) + '</span>';
+      const REPLY_IC = () => '';
+      const SEND_IC = '';
+      const newMailBtn = () => '';
+      ${defaultLangSrc}
+      ${activeLangSrc}
+      ${parseRecSrc}
+      ${sentRecSrc}
+      ${rvTagSrc}
+      ${rowMailSrc}
+      ${composeCardSrc}
+      ${sentReplySrc}
+      ${replyBoxSrc}
+      return { ui, defaultDraftLang, activeDraftLang, parseRecipient, sentRecipientHtml, rvTag, rowMail, replyBox };
+    `)();
+
+    // (2) 외국어 메일 기본 발송 언어 'en' 자동 선택 (F06 스페인어 + 합성 영어/프랑스어/중국어/일본어 + 한국어 전환)
+    const makeForeignMail = (id, code, name) => ({
+      id,
+      language: { code, name, needsTranslation: true },
+      review: { type: '고객 회신', status: '승인 대기' },
+      draft: { to: 'buyer@global.example', subject: '추가 정보 확인 요청 관련 회신드립니다', bodyKo: '한국어 초안 본문', bodyCustomer: 'English reply body for ' + id },
+    });
+    const koMail = {
+      id: 'SYN_KO',
+      language: { code: 'ko', name: '한국어', needsTranslation: false },
+      review: { type: '고객 회신', status: '승인 대기' },
+      draft: { to: 'kim@local.example', subject: '추가 정보 확인 요청 관련 회신드립니다', bodyKo: '한국어 초안 본문', bodyCustomer: '' },
+    };
+    for (const [id, code, name] of [['F06', 'es', '스페인어'], ['SYN_EN', 'en', '영어'], ['SYN_FR', 'fr', '프랑스어'], ['SYN_ZH', 'zh', '중국어'], ['SYN_JA', 'ja', '일본어']]) {
+      const m = makeForeignMail(id, code, name);
+      assert.strictEqual(sandbox.activeDraftLang(m, m.draft), 'en', `${id}(${name}) 기본 언어는 en이어야 함`);
+      const html = sandbox.replyBox(m);
+      assert.ok(html.includes('data-dl="en" class="on">고객 발송용 (영문)</button>'), `${id} 기본 활성 탭은 고객 발송용 (영문)`);
+      assert.ok(html.includes('data-dl="ko" class="">한국어</button>'), `${id} 한국어 전환 탭 유지`);
+      assert.ok(html.includes('English reply body for ' + id), `${id} 기본 본문이 영문이어야 함`);
+    }
+    // 한국어 탭 전환 후 → 다른 외국어 메일을 열면 다시 기본 'en' (openMail 없이 직접 전환해도 안전)
+    const f06Ui = makeForeignMail('F06', 'es', '스페인어');
+    const synFrUi = makeForeignMail('SYN_FR2', 'fr', '프랑스어');
+    sandbox.ui.draftLang = 'ko'; sandbox.ui.draftLangId = 'F06';
+    assert.strictEqual(sandbox.activeDraftLang(f06Ui, f06Ui.draft), 'ko', '수동으로 한국어 탭 선택 시 ko 유지');
+    assert.strictEqual(sandbox.replyBox(f06Ui).includes('한국어 초안 본문'), true);
+    assert.strictEqual(sandbox.activeDraftLang(synFrUi, synFrUi.draft), 'en', '다른 외국어 메일로 이동 시 기본 en 복귀');
+    assert.strictEqual(sandbox.activeDraftLang(koMail, koMail.draft), 'ko', '한국어 메일은 기본 ko');
+
+    // (3) 보낸편지함 받는 사람 성함(없으면 @ 앞부분) + 이메일 함께 표시 (고객 회신 / 담당자 전달 / 직접 작성)
+    const sentFolder = { id: 'sent', kind: 'sent' };
+    const sentCustNamed = {
+      id: 'F06', from: { name: 'Lucía Fernández', email: 'lucia.fdez.beauty@gmail.com' },
+      extracted: { '문의유형': '제형 개발' }, judgement: { signal: '노랑' },
+      review: { type: '고객 회신', status: '발송 완료', sentAt: '2026-12-10T01:00:00Z', sent: { to: 'lucia.fdez.beauty@gmail.com', subject: '회신', body: '본문', delivered: true } },
+    };
+    const sentCustNoName = {
+      id: 'SYN_NONAME', from: { name: '', email: 'dokyung@bayfree.example' },
+      extracted: { '문의유형': '용기 소싱' }, judgement: { signal: '노랑' },
+      review: { type: '고객 회신', status: '발송 완료', sentAt: '2026-12-10T01:00:00Z', sent: { to: 'dokyung@bayfree.example', subject: '회신', body: '본문', delivered: true } },
+    };
+    const sentStaffFwd = {
+      id: 'F04', from: { name: '이하은', email: 'haeun.lee@ganada-intl.example' },
+      extracted: { '문의유형': '용기 소싱' }, judgement: { signal: '초록' },
+      notification: { to: [{ id: 'S03', name: '한서진', role: '용기 소싱 담당자', email: 'seojin.han@kolmar-test.example' }], subject: '전달 제목', sentAt: '2026-12-10T01:00:00Z', delivered: true },
+      review: { type: '전달 승인', status: '전달 완료' },
+    };
+    const sentComposed = {
+      id: 'M1', composed: true, sentAt: '2026-12-10T01:00:00Z', subject: '직접 발송',
+      to: [{ name: '이수민', email: 'sumin.lee@kolmar-test.example' }, { name: '', email: 'buyer@brand.example' }],
+    };
+    const rCust1 = sandbox.rowMail(sentCustNamed, sentFolder);
+    assert.ok(rCust1.includes('받는 사람: Lucía Fernández') && rCust1.includes('lucia.fdez.beauty@gmail.com'), rCust1);
+    const rCust2 = sandbox.rowMail(sentCustNoName, sentFolder);
+    assert.ok(rCust2.includes('받는 사람: dokyung') && rCust2.includes('dokyung@bayfree.example'), rCust2);
+    const rFwd = sandbox.rowMail(sentStaffFwd, sentFolder);
+    assert.ok(rFwd.includes('받는 사람: 한서진') && rFwd.includes('seojin.han@kolmar-test.example'), rFwd);
+    const rComp = sandbox.rowMail(sentComposed, sentFolder);
+    assert.ok(rComp.includes('받는 사람: 이수민, buyer') && rComp.includes('sumin.lee@kolmar-test.example, buyer@brand.example'), rComp);
+
+    // (4) 받은편지함 목록·상세 헤더에 완료 상태 태그(전달 완료 / 전송 완료 / 승인 완료 · 미발송) 표시
+    const inboxFolder = { id: 'inbox', kind: 'mail' };
+    const inboxFwdDone = sandbox.rowMail(sentStaffFwd, inboxFolder);
+    assert.ok(inboxFwdDone.includes('t-rv done">전달 완료</span>'), `받은편지함 전달 완료 태그 누락: ${inboxFwdDone}`);
+    const inboxReplyDone = sandbox.rowMail(sentCustNamed, inboxFolder);
+    assert.ok(inboxReplyDone.includes('t-rv done">전송 완료</span>'), `받은편지함 전송 완료 태그 누락: ${inboxReplyDone}`);
+    const inboxNotSent = sandbox.rowMail({
+      ...sentStaffFwd, notification: { ...sentStaffFwd.notification, delivered: false },
+    }, inboxFolder);
+    assert.ok(inboxNotSent.includes('t-rv draft">승인 완료 · 미발송</span>'), `받은편지함 미발송 태그 누락: ${inboxNotSent}`);
+    const inboxPending = sandbox.rowMail({
+      ...sentStaffFwd, review: { type: '전달 승인', status: '승인 대기' },
+    }, inboxFolder);
+    assert.strictEqual(inboxPending.includes('t-rv'), false, '미완료(승인 대기) 메일은 받은편지함 목록에 완료 태그를 붙이지 않음');
+    assert.ok(htmlSrc.includes("ui.me === 'S01' && isSent(r) ? ` ${rvTag(r)}` : ''"), '받은편지함 상세 헤더(<h1>) 완료 상태 태그 누락');
   });
 
   const failed = results.filter((r) => !r.ok);

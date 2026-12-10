@@ -224,7 +224,7 @@
   .approve .rf { padding: 4px 14px; font-size: 13px; color: var(--ink2); } .approve .rf b { color: var(--ink); }
   .approve .rb { display: flex; gap: 8px; padding: 10px 14px; flex-wrap: wrap; align-items: center; }
   .approve .preview { margin: 8px 14px 0; padding: 12px 14px; background: #fff; border: 1px solid #dfe7e1; border-radius: 8px; white-space: pre-wrap; line-height: 1.7; font-size: 13.5px; max-height: 360px; overflow: auto; }
-  .t-rv.wait { background: #e6f4ea; color: #137333; border: 1px dashed #34a853; } .t-rv.draft { background: #fff4e5; color: #b45309; border: 1px dashed #e0a100; } .t-rv.done { background: #eef1f6; color: #5f6368; }
+  .t-rv.wait { background: #efebff; color: #5a3ff0; border: 1px dashed #a895ff; } .t-rv.draft { background: #fff4e5; color: #b45309; border: 1px dashed #e0a100; } .t-rv.done { background: #e6f4ea; color: #156c32; border: 1px solid #c6e6cf; }
   .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 7px 16px; font-size: 13px; font-weight: 600; }
   .btn:hover { background: var(--hover); }
   .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -298,9 +298,14 @@
   .row.on .subj { color: var(--accent-ink); }
   .row.unread .from, .row.unread .subj { font-weight: 700; }
   .row .from { font-weight: 600; }
+  .row .from .to-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .from .to-em { font-weight: 400; font-size: 12px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
   .row .subj { color: #3d3c4f; font-size: 13.5px; }
   .row .tags .tag { background: #f3f2f8; color: #6b6a7e; border-radius: 6px; padding: 2px 7px; }
   .row.on .tags .tag { background: #fff; }
+  .row .tags .tag.t-rv.done, .row.on .tags .tag.t-rv.done { background: #e6f4ea; color: #156c32; border-color: #c6e6cf; }
+  .row .tags .tag.t-rv.draft, .row.on .tags .tag.t-rv.draft { background: #fff4e5; color: #b45309; border: 1px dashed #e0a100; }
+  .row .tags .tag.t-rv.wait, .row.on .tags .tag.t-rv.wait { background: #efebff; color: #5a3ff0; border: 1px dashed #a895ff; }
   .row .tags .tag.hot, .row.on .tags .tag.hot { background: transparent; color: #e5484d; border-color: #f6b8bd; }
   .sort-btn:hover, .sort-btn[aria-expanded="true"] { background: #efedf6; }
   .sort-menu { border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 8px 24px -8px rgba(28,27,41,.2); }
@@ -461,7 +466,16 @@ document.addEventListener('mouseover', (ev) => {
   if (!s) return;
   document.querySelectorAll(`.bi .sg[data-i="${s.dataset.i}"]`).forEach((x) => { x.classList.add('hl'); if (x !== s) x.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
 });
-const ui = { me: 'S01', folder: 'inbox', sel: null, q: '', chip: '전체', showTr: false, showFields: false, draftLang: 'ko', read: new Set(JSON.parse(localStorage.getItem('readIds') || '[]')), edits: {} };
+const ui = { me: 'S01', folder: 'inbox', sel: null, q: '', chip: '전체', showTr: false, showFields: false, draftLang: null, draftLangId: null, read: new Set(JSON.parse(localStorage.getItem('readIds') || '[]')), edits: {} };
+// 외국어 메일(needsTranslation && bodyCustomer 존재)은 기본 발송 언어를 영문('en')으로 선택한다
+function defaultDraftLang(r, d) {
+  return r && r.language && r.language.needsTranslation && d && d.bodyCustomer ? 'en' : 'ko';
+}
+function activeDraftLang(r, d) {
+  if (!(d && d.bodyCustomer)) return 'ko';
+  if (ui.draftLang && ui.draftLangId === r.id) return ui.draftLang;
+  return defaultDraftLang(r, d);
+}
 // 목록 정렬: 'urgent'(긴급순, 기본) | 'time'(시간순). 이 브라우저에 기억
 ui.sort = (() => { try { return localStorage.getItem('mailSort'); } catch { return null; } })() === 'time' ? 'time' : 'urgent';
 let S = { run: { status: 'idle' }, results: [] };
@@ -515,6 +529,28 @@ function shortTime(kst) {
 // 목록의 보낸 사람: Gmail처럼 메일 헤더의 표시 이름 그대로 (없으면 주소의 @ 앞부분). 주소는 마우스를 올리면 보인다
 const gmailFrom = (r) => (r.from && (r.from.name || (r.from.email || '').split('@')[0])) || '(보낸 사람 없음)';
 const addrOf = (r) => (r.from ? (r.from.name ? `${r.from.name} <${r.from.email}>` : r.from.email) : '');
+// 보낸편지함 받는 사람 표시: 성함(없으면 이메일 @ 앞부분)과 이메일 주소를 함께 보여 준다
+function parseRecipient(entry, fallbackName = '') {
+  if (entry && typeof entry === 'object') {
+    const email = String(entry.email || '').trim();
+    const name = String(entry.name || fallbackName || '').trim() || (email.includes('@') ? email.split('@')[0] : email);
+    return { name, email };
+  }
+  const raw = String(entry || '').trim();
+  const m = raw.match(/^(.*?)<\s*([^<>\s]+@[^<>\s]+)\s*>$/);
+  const email = m ? m[2].trim() : raw;
+  const parsedName = m ? m[1].replace(/"/g, '').trim() : '';
+  const name = parsedName || String(fallbackName || '').trim() || (email.includes('@') ? email.split('@')[0] : email);
+  return { name, email };
+}
+function sentRecipientHtml(list) {
+  const norm = (list || []).map((t) => parseRecipient(t));
+  const names = norm.map((t) => t.name || t.email).filter(Boolean).join(', ');
+  const emails = norm.map((t) => t.email).filter(Boolean).join(', ');
+  const tip = norm.map((t) => (t.name && t.email ? `${t.name} <${t.email}>` : t.email || t.name)).join(', ');
+  const html = `<div class="to-name">받는 사람: ${esc(names || '(받는 사람 없음)')}</div>${emails ? `<div class="to-em">${esc(emails)}</div>` : ''}`;
+  return { html, tip };
+}
 
 // ── 폴더별 메일 목록 ──
 function inboxFor(staffId) {
@@ -544,8 +580,8 @@ function rvTag(r) {
   const cls = ['승인 대기', '초안'].includes(s) ? 'wait' : notSent ? 'draft' : 'done';
   const txt = s === '초안' ? '승인 대기'
     : notSent ? '승인 완료 · 미발송'
-    : s === '발송 완료' ? (v.sent && v.sent.delivered === true ? '전송 완료 · 실제 발송' : '전송 완료')
-    : s === '전달 완료' ? (r.notification && r.notification.delivered === true ? '전달 완료 · 실제 발송' : '전달 완료')
+    : s === '발송 완료' ? '전송 완료'
+    : s === '전달 완료' ? '전달 완료'
     : s;
   return `<span class="tag t-rv ${cls}">${txt}</span>${pendingDate(r) && s !== '승인 대기' ? '<span class="tag t-rv wait">일정 확인 회신 대기</span>' : ''}`;
 }
@@ -646,8 +682,7 @@ function renderTop() {
 
 function renderNav() {
   const busy = ['requested', 'running'].includes(S.run.status);
-  const unreadCount = (items) => items.filter((r) => !ui.read.has(r.id)).length;
-  const fi = (f) => `<div class="fi ${ui.folder === f.id ? 'on' : ''}" data-f="${esc(f.id)}" title="${esc(f.lbl)}"><span class="ic">${f.ic}</span><span class="lbl">${esc(f.lbl)}${f.sub ? `<span style="font-weight:400;color:var(--ink3);font-size:11px"> · ${esc(f.sub)}</span>` : ''}</span><span class="cnt">${f.id === 'inbox' ? (unreadCount(f.items) || '') : (f.items.length || '')}</span></div>`;
+  const fi = (f) => `<div class="fi ${ui.folder === f.id ? 'on' : ''}" data-f="${esc(f.id)}" title="${esc(f.lbl)}"><span class="ic">${f.ic}</span><span class="lbl">${esc(f.lbl)}${f.sub ? `<span style="font-weight:400;color:var(--ink3);font-size:11px"> · ${esc(f.sub)}</span>` : ''}</span><span class="cnt">${f.items.length || ''}</span></div>`;
   const notReady = S.n8nReady === false;
   // 리셋 버튼은 로컬 개발에서만 표시(2026-12-05): 공개 서버에서 누르면 실제 수신 메일 결과까지 지워짐. 새 메일은 IMAP 트리거가 자동 분석.
   // 메일 받기(새 분석 실행)는 로컬 개발에서만, 메뉴 맨 아래 작은 버튼으로
@@ -668,36 +703,47 @@ function matchQ(r) {
 
 function rowMail(r, f) {
   if (r.composed) {
-    const names = r.to.map((t) => t.name || t.email).join(', ');
+    const rec = sentRecipientHtml(r.to || []);
     const time = new Date(r.sentAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
     return `<div class="row ${ui.sel === r.id ? 'on' : ''}" data-id="${esc(r.id)}">
     <div class="sig sent-ic">${svgI('sent')}</div>
-    <div class="from" title="${esc(r.to.map((t) => t.email).join(', '))}">받는 사람: ${esc(names)}</div><div class="time">${esc(time)}</div>
+    <div class="from" title="${esc(rec.tip)}">${rec.html}</div><div class="time">${esc(time)}</div>
     <div class="subj">${esc(r.subject || '(제목 없음)')}</div><div class="tags"><span class="tag">직접 작성</span></div></div>`;
   }
   const e = r.extracted || {}; const j = r.judgement;
   const unread = !ui.read.has(r.id) && (f.kind === 'mail' || f.kind === 'notif') && f.id !== 'sent';
-  let from = gmailFrom(r); let addr = addrOf(r); let subj = r.subject || '(제목 없음)';
+  let from = gmailFrom(r); let fromHtml = null; let addr = addrOf(r); let subj = r.subject || '(제목 없음)';
   let time = shortTime(r.receivedAt);
   if (f.kind === 'notif') { from = f.id === 'sent' ? `받는 사람: ${r.notification.to.map((t) => t.name).join(', ')}` : 'AI 문의 분석 알림'; addr = r.notification.from || ''; subj = r.notification.subject; time = new Date(r.notification.sentAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' }); }
   if (f.kind === 'draft') { from = `<span style="color:var(--r)">임시보관</span> · ${esc(r.draft.to)}`; subj = r.draft.subject; }
   if (f.kind === 'sent') {
     const fwd = rv(r).type === '전달 승인' && rv(r).status === '전달 완료';
-    if (!fwd && dateSent(r)) { const s = dateRv(r).sent; from = `받는 사람: ${s.to}`; addr = s.to; subj = s.subject; time = new Date(dateRv(r).sentAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' }); }
-    else {
-    from = `받는 사람: ${fwd ? r.notification.to.map((t) => t.name).join(', ') : rv(r).sent.to}`;
-    addr = fwd ? r.notification.to.map((t) => `${t.name} <${t.email}>`).join(', ') : rv(r).sent.to;
-    subj = fwd ? r.notification.subject : rv(r).sent.subject;
-    time = new Date(sentAtOf(r)).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
+    if (!fwd && dateSent(r)) {
+      const s = dateRv(r).sent;
+      const fallbackName = (r.from && (!r.from.email || String(s.to || '').toLowerCase().includes(r.from.email.toLowerCase()))) ? (r.from.name || '') : '';
+      const rec = sentRecipientHtml([parseRecipient(s.to, fallbackName)]);
+      fromHtml = rec.html; addr = rec.tip; subj = s.subject;
+      time = new Date(dateRv(r).sentAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
+    } else if (fwd) {
+      const rec = sentRecipientHtml((r.notification && r.notification.to) || []);
+      fromHtml = rec.html; addr = rec.tip; subj = r.notification.subject;
+      time = new Date(sentAtOf(r)).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
+    } else {
+      const s = rv(r).sent || {};
+      const fallbackName = (r.from && (!r.from.email || String(s.to || '').toLowerCase().includes(r.from.email.toLowerCase()))) ? (r.from.name || '') : '';
+      const rec = sentRecipientHtml([parseRecipient(s.to, fallbackName)]);
+      fromHtml = rec.html; addr = rec.tip; subj = s.subject;
+      time = new Date(sentAtOf(r)).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
     }
   }
-  // 목록 라벨: 문의유형 · D-day · 첨부만 회색으로 표시. D-day가 3일 이내(지난 경우 포함)면 빨간 테두리·글씨
+  // 목록 라벨: 처리 완료 상태 태그(영업 메일함) + 문의유형 · D-day · 첨부. D-day가 3일 이내(지난 경우 포함)면 빨간 테두리·글씨
   const type = e['문의유형'] || ''; const t = todayDday(r); const nAtt = (r.attachments || []).length;
+  const statusTag = ui.me === 'S01' && f.kind !== 'notif' && isSent(r) ? rvTag(r) : '';
   const tags = f.kind === 'excluded' ? `<span class="tag t-제외">${esc(r.cleanse.status)}</span>` :
-    `${type ? `<span class="tag" title="${esc(type)}">${esc(type.includes('+') ? '혼합' : type)}</span>` : ''}${t ? `<span class="tag ${t.n <= 3 ? 'hot' : ''}" title="요구일 ${t.due} · 오늘(${kstToday()}) 기준">${t.label}</span>` : ''}${nAtt ? `<span class="tag" title="첨부 ${nAtt}개">${svgI('attach')}${nAtt}</span>` : ''}`;
+    `${statusTag}${type ? `<span class="tag" title="${esc(type)}">${esc(type.includes('+') ? '혼합' : type)}</span>` : ''}${t ? `<span class="tag ${t.n <= 3 ? 'hot' : ''}" title="요구일 ${t.due} · 오늘(${kstToday()}) 기준">${t.label}</span>` : ''}${nAtt ? `<span class="tag" title="첨부 ${nAtt}개">${svgI('attach')}${nAtt}</span>` : ''}`;
   return `<div class="row ${ui.sel === r.id ? 'on' : ''} ${unread ? 'unread' : ''}" data-id="${r.id}">
     <div class="sig"><span class="sd ${f.kind === 'excluded' ? '제외' : j.signal}" title="${f.kind === 'excluded' ? '제외' : j.signal}"></span>${f.kind === 'excluded' ? '' : starBtn(r)}</div>
-    <div class="from" title="${esc(addr)}">${f.kind === 'draft' ? from : esc(from)}</div><div class="time">${esc(time)}</div>
+    <div class="from" title="${esc(addr)}">${fromHtml !== null ? fromHtml : f.kind === 'draft' ? from : esc(from)}</div><div class="time">${esc(time)}</div>
     <div class="subj">${esc(subj)}</div><div class="tags">${tags}</div></div>`;
 }
 
@@ -768,7 +814,7 @@ function renderList() {
 }
 
 function openMail(id) {
-  ui.sel = id; ui.showTr = false; ui.showFields = false; ui.draftLang = 'ko'; ui.fwdEdit = null; ui.fwdPreview = null; ui.replyEdit = null;
+  ui.sel = id; ui.showTr = false; ui.showFields = false; ui.draftLang = null; ui.draftLangId = null; ui.fwdEdit = null; ui.fwdPreview = null; ui.replyEdit = null;
   ui.read.add(id); localStorage.setItem('readIds', JSON.stringify([...ui.read]));
   pushHash();
   renderNav(); renderList();
@@ -894,8 +940,8 @@ function composeCard({ state, label, note = '', fwd = false, to, cc = [], subj, 
 function replyBox(r, t = 'main') {
   const pending = t === 'date' ? pendingDate(r) : pendingReply(r);
   if (!pending) return sentReplyBox(r, t);
-  const d = t === 'date' ? r.dateDraft : r.draft; const lang = ui.draftLang; const s = sx(t);
-  const seg = d.bodyCustomer ? `<span class="seg"><button data-dl="ko" class="${lang === 'ko' ? 'on' : ''}">한국어</button><button data-dl="en" class="${lang === 'en' ? 'on' : ''}">참고: 영문</button></span>` : '';
+  const d = t === 'date' ? r.dateDraft : r.draft; const lang = activeDraftLang(r, d); const s = sx(t);
+  const seg = d.bodyCustomer ? `<span class="seg"><button data-dl="en" class="${lang === 'en' ? 'on' : ''}">고객 발송용 (영문)</button><button data-dl="ko" class="${lang === 'ko' ? 'on' : ''}">한국어</button></span>` : '';
   const original = lang === 'en' && d.bodyCustomer ? d.bodyCustomer : d.bodyKo;
   const key = `${r.id}:${t}:${lang}`; const skey = `${r.id}:${t}:subj`;
   const text = ui.edits[key] ?? original; const subj = ui.edits[skey] ?? d.subject;
@@ -912,10 +958,10 @@ function sentReplyBox(r, t = 'main') {
   const s = v && v.sent; if (!s) return '';
   const ts = s.delivered === true && s.deliveredAt ? s.deliveredAt : v.sentAt;
   const icon = s.delivered === false ? '📝' : '📤';
-  const title = s.delivered === true ? '고객 회신 실제 발송' : s.delivered === false ? '고객 회신 승인 완료 · 미발송' : '고객 회신 발송 완료';
+  const title = s.delivered === false ? '고객 회신 승인 완료 · 미발송' : '고객 회신 발송 완료';
   return composeCard({ state: 'done', label: `${icon} <b>${title}${t === 'date' ? ' · 희망 일정 확인' : ''}</b><span class="sub">${ts ? new Date(ts).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' · ' : ''}${s.edited ? '영업 담당자 수정본' : 'AI 초안 그대로'}${s.lang === 'en' ? ' · 영문' : ''}</span>`,
     to: [s.to], subj: `<b>${esc(s.subject)}</b>`, body: `<div class="txt">${esc(s.body)}</div>`,
-    actions: `<span class="nt">${esc(s.delivery || '')}</span>` });
+    actions: `<span class="nt">${esc(String(s.delivery || '').replace(/실제\s*발송/g, '발송'))}</span>` });
 }
 // 전달 메일에 자동으로 함께 붙는 부분: 고객 메일 원문 + 고객이 보낸 첨부 (여기서는 고치지 않는다)
 function fwdIncluded(r) {
@@ -942,10 +988,10 @@ function approvalBox(r) {
     const ts = n.delivered === true && n.deliveredAt ? n.deliveredAt : n.sentAt;
     const when = ts ? new Date(ts).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' ' : '';
     const msg = n.delivered === true
-      ? `✅ ${when}${v.edited ? '수정 후' : '승인 후'} ${who}에게 실제 발송했습니다.`
+      ? `${when}${v.edited ? '수정 후' : '승인 후'} ${who}에게 발송했습니다.`
       : n.delivered === false
       ? `📝 ${when}${v.edited ? '수정' : '승인'} 완료 · ${who} 메일 미발송${n.notSentReason ? ` (${esc(n.notSentReason)})` : ''}`
-      : `✅ ${when}${v.edited ? '수정 후' : '승인 후'} ${who}에게 전달했습니다.`;
+      : `${when}${v.edited ? '수정 후' : '승인 후'} ${who}에게 전달했습니다.`;
     return `<div class="fwd">${msg}<span class="sp"></span><button class="lnk" id="goSent">보낸편지함 보기 →</button></div>`;
   }
   // AI가 쓴 전달 메일을 처음부터 펼쳐 두고 그 자리에서 고친다. 고치지 않고 [승인·전달]하면 AI 초안(원래 형식) 그대로 전달
@@ -963,12 +1009,12 @@ async function reviewAction(path, payload, okMsg) {
   if (EMBED) {
     const r = S.results.find((x) => x.id === payload.id); const now = new Date().toISOString();
     if (path.endsWith('forward')) {
-      r.notification.sentAt = now; r.notification.delivered = false; r.notification.deliveredAt = null; r.notification.notSentReason = '목업 — 실제 발송 없음';
+      r.notification.sentAt = now; r.notification.delivered = false; r.notification.deliveredAt = null; r.notification.notSentReason = '목업 — 미발송';
       if (payload.body) { r.notification.subject = payload.subject; r.notification.html = `<div style="white-space:pre-wrap;font-family:sans-serif">${esc(payload.body)}</div>`; }
       r.review = { ...rv(r), status: '전달 완료', decidedAt: now, edited: !!payload.body };
     } else {
       const isDate = payload.target === 'date'; const d = isDate ? r.dateDraft : r.draft;
-      const done = { ...(isDate ? dateRv(r) : rv(r)), status: '발송 완료', sentAt: now, sent: { to: d.to, subject: payload.subject || d.subject, body: payload.body || (payload.lang === 'en' && d.bodyCustomer ? d.bodyCustomer : d.bodyKo), lang: payload.lang, edited: !!payload.body, delivered: false, deliveredAt: null, notSentReason: '목업 — 실제 발송 없음', delivery: '목업 — 실제 발송 없음' } };
+      const done = { ...(isDate ? dateRv(r) : rv(r)), status: '발송 완료', sentAt: now, sent: { to: d.to, subject: payload.subject || d.subject, body: payload.body || (payload.lang === 'en' && d.bodyCustomer ? d.bodyCustomer : d.bodyKo), lang: payload.lang, edited: !!payload.body, delivered: false, deliveredAt: null, notSentReason: '목업 — 미발송', delivery: '목업 — 미발송' } };
       r.review = isDate ? { ...rv(r), dateReply: done } : done;
     }
     updated = r;
@@ -1016,7 +1062,7 @@ function renderReaderInner() {
   } else if (f.kind === 'notif') {
     const n = r.notification;
     const nTime = n.delivered === true && n.deliveredAt ? n.deliveredAt : n.sentAt;
-    const nStatus = n.delivered === true ? '실제 발송' : '미발송';
+    const nStatus = n.delivered === true ? '발송 완료' : '미발송';
     const nTitle = n.delivered !== true && n.notSentReason ? ` title="${esc(n.notSentReason)}"` : '';
     html = `<h1>${esc(n.subject)}</h1><div class="hd"><span class="avatar" style="background:linear-gradient(135deg,#3451d1,#19a3a3)">AI</span><div class="who"><b>${esc(n.from)}</b>
       <div class="to">받는 사람: ${n.to.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}${n.cc.length ? ` · 참조: ${n.cc.map((t) => esc(t.name)).join(', ')}` : ''}</div></div>
@@ -1029,7 +1075,7 @@ function renderReaderInner() {
     if (rv(r).type === '전달 승인') {
       const n = r.notification;
       const nTime = n.delivered === true && n.deliveredAt ? n.deliveredAt : n.sentAt;
-      const nStatus = n.delivered === true ? '실제 발송' : '미발송';
+      const nStatus = n.delivered === true ? '발송 완료' : '미발송';
       const nTitle = n.delivered !== true && n.notSentReason ? ` title="${esc(n.notSentReason)}"` : '';
       html = `<h1>${esc(n.subject)} ${rvTag(r)}</h1><div class="hd"><span class="avatar" style="background:#3451d1">김</span><div class="who"><b>김지훈 (영업 담당자)</b> 승인 · ${esc(n.from)}
         <div class="to">받는 사람: ${n.to.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}${n.cc.length ? ` · 참조: ${n.cc.map((t) => esc(t.name)).join(', ')}` : ''}</div></div>
@@ -1040,12 +1086,12 @@ function renderReaderInner() {
       html = `<h1>${esc(rv(r).sent.subject)} ${rvTag(r)}</h1>${sentReplyBox(r)}<div style="margin:28px 0 8px;font-size:13px;font-weight:700;color:var(--ink2)">원본 메일</div>${originalBlock(r)}`;
     }
   } else {
-    // 담당자 전달(초록·물을 항목 없는 노랑) = 전달 승인, 그 밖(고객 회신·희망 일정 확인 회신) = 고객 회신 승인
+    // 신호등 ↔ 행동 1:1 일관화: 초록 = 전달 승인, 노랑·빨강 = 고객 회신 승인
     const tail = ui.me !== 'S01' ? '' : rv(r).type === '전달 승인'
       ? (r.dateDraft ? replyBox(r, 'date') : '') + approvalBox(r)
       : replyBox(r);
     const notifTop = ui.me !== 'S01' ? `<div class="note" style="background:#eef6ff;border-color:#cfe0fb">📨 AI 문의 분석 알림으로 받은 메일입니다. 아래는 고객이 보낸 원문입니다.</div>` : '';
-    html = `<h1>${esc(r.subject || '(제목 없음)')}</h1>
+    html = `<h1>${esc(r.subject || '(제목 없음)')}${ui.me === 'S01' && isSent(r) ? ` ${rvTag(r)}` : ''}</h1>
       ${notifTop}${aiCard(r)}${originalBlock(r)}${tail}`;
   }
   R.innerHTML = readerBar(r) + `<div class="rd">${html}</div>`;
@@ -1065,7 +1111,7 @@ function composedView(r) {
   return `<h1>${esc(r.subject || '(제목 없음)')}</h1>
     <div class="hd"><span class="avatar" style="background:${who.color}">${esc(who.name[0])}</span><div class="who"><b>${esc(r.fromName || who.name)}</b> <span class="em">(${esc(who.role)})</span>
       <div class="to">받는 사람: ${list(r.to)}${r.cc && r.cc.length ? ` · 참조: ${list(r.cc)}` : ''}</div></div>
-      <div class="dt">${new Date(r.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}<br><span style="color:var(--ink3)">${esc(r.delivery || '')}</span></div></div>
+      <div class="dt">${new Date(r.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}<br><span style="color:var(--ink3)">${esc(String(r.delivery || '').replace(/실제\s*발송/g, '발송'))}</span></div></div>
     <div class="body">${esc(r.body || '')}</div>`;
 }
 
@@ -1075,15 +1121,16 @@ function bindReader(r) {
   on('#trBtn', () => { ui.showTr = !ui.showTr; renderReader(); });
   on('#goSent', () => { ui.folder = 'sent'; ui.sel = null; pushHash(); renderNav(); renderList(); });
   on('#prevBtn', () => step(-1)); on('#nextBtn', () => step(1));
-  document.querySelectorAll('[data-dl]').forEach((b) => b.onclick = () => { ui.draftLang = b.dataset.dl; renderReader(); });
+  document.querySelectorAll('[data-dl]').forEach((b) => b.onclick = () => { ui.draftLang = b.dataset.dl; ui.draftLangId = r.id; renderReader(); });
   // 고객 회신 (노랑·빨강 = main, 초록의 희망 일정 확인 = date): 초안을 바로 고치고 [승인·전송] — 고치지 않았으면 AI 초안 그대로
   for (const t of ['main', 'date']) {
     const d = t === 'date' ? r.dateDraft : r.draft; if (!d) continue;
     const s = sx(t); const custTo = d.to; const extra = t === 'date' ? { target: 'date' } : {};
     const ta = $(`#draftText${s}`); const sj = $(`#draftSubj${s}`);
     if (!ta || !sj) continue;
-    const original = ui.draftLang === 'en' && d.bodyCustomer ? d.bodyCustomer : d.bodyKo;
-    const key = `${r.id}:${t}:${ui.draftLang}`; const skey = `${r.id}:${t}:subj`;
+    const lang = activeDraftLang(r, d);
+    const original = lang === 'en' && d.bodyCustomer ? d.bodyCustomer : d.bodyKo;
+    const key = `${r.id}:${t}:${lang}`; const skey = `${r.id}:${t}:subj`;
     const card = ta.closest('.cmp'); const reset = $(`#resetDraft${s}`);
     const isEdited = () => ta.value !== original || sj.value !== d.subject;
     const sync = () => { ui.edits[key] = ta.value; ui.edits[skey] = sj.value; const ed = isEdited(); card.classList.toggle('edit', ed); card.classList.toggle('wait', !ed); reset.hidden = !ed; };
@@ -1093,12 +1140,12 @@ function bindReader(r) {
     on(`#resetDraft${s}`, () => { delete ui.edits[key]; delete ui.edits[skey]; renderReader(); });
     on(`#rpApprove${s}`, () => {
       if (!isEdited()) {
-        if (!confirm(`AI 초안 그대로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${d.subject}\n\n(SMTP·허용목록이 설정된 수신자에게 실제 발송되며, 그 외에는 미발송으로 보낸편지함에 기록됩니다)`)) return;
-        return reviewAction('/api/review/reply', { id: r.id, lang: ui.draftLang, ...extra }, `📤 ${esc(custTo)}에게 회신을 보냈습니다. (보낸편지함)`);
+        if (!confirm(`AI 초안 그대로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${d.subject}\n\n(SMTP·허용목록이 설정된 수신자에게 발송되며, 그 외에는 미발송으로 보낸편지함에 기록됩니다)`)) return;
+        return reviewAction('/api/review/reply', { id: r.id, lang, ...extra }, `📤 ${esc(custTo)}에게 회신을 보냈습니다. (보낸편지함)`);
       }
       if (!ta.value.trim()) return toast('⚠ 본문이 비어 있습니다.', { err: true });
-      if (!confirm(`수정한 내용으로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${sj.value}\n\n(SMTP·허용목록이 설정된 수신자에게 실제 발송되며, 그 외에는 미발송으로 보낸편지함에 기록됩니다)`)) return;
-      reviewAction('/api/review/reply', { id: r.id, subject: sj.value, body: ta.value, lang: ui.draftLang, ...extra }, `📤 수정본을 ${esc(custTo)}에게 보냈습니다. (보낸편지함)`);
+      if (!confirm(`수정한 내용으로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${sj.value}\n\n(SMTP·허용목록이 설정된 수신자에게 발송되며, 그 외에는 미발송으로 보낸편지함에 기록됩니다)`)) return;
+      reviewAction('/api/review/reply', { id: r.id, subject: sj.value, body: ta.value, lang, ...extra }, `📤 수정본을 ${esc(custTo)}에게 보냈습니다. (보낸편지함)`);
     });
   }
   // 초록 승인·전달
@@ -1114,9 +1161,9 @@ function bindReader(r) {
     on('#fwdReset', () => { delete ui.edits[`fwd:${r.id}`]; delete ui.edits[`fwd:${r.id}:subj`]; renderReader(); });
     on('#fwdApprove', () => {
       const ed = ft.value !== f.body || fsj.value !== f.subject;
-      if (!ed) { if (confirm(`${names}에게 AI 초안 그대로 전달합니다.`)) reviewAction('/api/review/forward', { id: r.id }, `✅ ${esc(names)}에게 전달했습니다.`); return; }
+      if (!ed) { if (confirm(`${names}에게 AI 초안 그대로 전달합니다.`)) reviewAction('/api/review/forward', { id: r.id }, `${esc(names)}에게 전달했습니다.`); return; }
       if (!ft.value.trim()) return toast('⚠ 본문이 비어 있습니다.', { err: true });
-      if (confirm(`수정한 내용으로 ${names}에게 전달합니다.`)) reviewAction('/api/review/forward', { id: r.id, subject: fsj.value, body: ft.value }, `✅ 수정본을 ${esc(names)}에게 전달했습니다.`);
+      if (confirm(`수정한 내용으로 ${names}에게 전달합니다.`)) reviewAction('/api/review/forward', { id: r.id, subject: fsj.value, body: ft.value }, `수정본을 ${esc(names)}에게 전달했습니다.`);
     });
   }
 }
@@ -1160,7 +1207,7 @@ function bindEval() { document.querySelectorAll('[data-goto]').forEach((tr) => t
 // ── 실행 · 상태 ──
 let toastTimer = null;
 // ── 메일 쓰기 창 ──
-// 받는 사람·참조는 쉼표로 여러 명. 보내면 보조 서버 POST /api/compose → 보낸편지함에 남는다 (실제 발송 여부는 서버 설정에 따름)
+// 받는 사람·참조는 쉼표로 여러 명. 보내면 보조 서버 POST /api/compose → 보낸편지함에 남는다 (발송 여부는 서버 설정에 따름)
 // 초안 카드의 [일반 메일 쓰기] 버튼 — 받는 사람(·참조)을 미리 채운다
 const addrStr = (t) => (t.name ? `${t.name} <${t.email}>` : t.email);
 const newMailBtn = (to, cc = '') => `<button class="btn ghost" data-newmail="${esc(to)}" data-newcc="${esc(cc)}" title="받는 사람이 채워진 새 메일 창을 엽니다 (AI 초안과 별개)">일반 메일 쓰기</button>`;
@@ -1211,7 +1258,7 @@ async function sendCompose() {
     let mail;
     if (EMBED) {
       const parse = (v) => String(v || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(.*?)<\s*(\S+@\S+?)\s*>$/); return m ? { name: m[1].trim(), email: m[2] } : { name: '', email: x }; });
-      mail = { id: `M${Date.now()}`, composed: true, staff: ui.me, fromName: me().name, to: parse(payload.to), cc: parse(payload.cc), subject: c.subject, body: c.body, sentAt: new Date().toISOString(), delivery: '목업 — 실제 메일 미발송' };
+      mail = { id: `M${Date.now()}`, composed: true, staff: ui.me, fromName: me().name, to: parse(payload.to), cc: parse(payload.cc), subject: c.subject, body: c.body, sentAt: new Date().toISOString(), delivery: '목업 — 메일 미발송' };
       S.composed = [...(S.composed || []), mail];
     } else {
       const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -1224,7 +1271,7 @@ async function sendCompose() {
     ui.compose = null; renderCompose();
     // 실제로 나갔는지 그대로 알린다: 메일 계정(SMTP)이 없거나 받는 주소가 테스트용이면 기록만 남는다(발송 시뮬레이션)
     const sim = mail.delivered === false || /시뮬레이션|목업/.test(mail.delivery || '');
-    toast(sim ? `📝 보낸편지함에 기록했습니다. 실제 메일은 나가지 않았어요 (${esc(String(mail.delivery).replace(/^발송 시뮬레이션 — /, ''))})` : `📤 메일을 보냈습니다. (보낸편지함)`);
+    toast(sim ? `📝 보낸편지함에 기록했습니다. 메일은 발송되지 않았습니다 (${esc(String(mail.delivery).replace(/^발송 시뮬레이션 — /, ''))})` : `📤 메일을 보냈습니다. (보낸편지함)`);
     renderNav(); if (ui.folder === 'sent') renderList();
   } catch (e) {
     if (btn) btn.disabled = false;
@@ -1245,7 +1292,7 @@ function renderStatus() {
   else if (r.status === 'error' && lastStatus !== 'error') toast('⚠ ' + esc(r.error), { err: true, sticky: true, close: true });
   else if (r.status === 'done' && ['running', 'requested'].includes(lastStatus)) {
     const sg = r.signals || {};
-    toast(`✅ 분석 완료 · ${dot('초록')} ${sg['초록'] || 0} · ${dot('노랑')} ${sg['노랑'] || 0} · ${dot('빨강')} ${sg['빨강'] || 0} — 영업 승인 대기 ${analyzed().filter((r) => pendingApproval(r) || pendingReply(r) || pendingDate(r)).length}건 (담당자 전달 ${analyzed().filter(pendingApproval).length} · 고객 회신 ${analyzed().filter((r) => pendingReply(r) || pendingDate(r)).length})`, { close: true });
+    toast(`분석 완료 · ${dot('초록')} ${sg['초록'] || 0} · ${dot('노랑')} ${sg['노랑'] || 0} · ${dot('빨강')} ${sg['빨강'] || 0} — 영업 승인 대기 ${analyzed().filter((r) => pendingApproval(r) || pendingReply(r) || pendingDate(r)).length}건 (담당자 전달 ${analyzed().filter(pendingApproval).length} · 고객 회신 ${analyzed().filter((r) => pendingReply(r) || pendingDate(r)).length})`, { close: true });
   } else if (!['running', 'requested'].includes(r.status) && ['running', 'requested'].includes(lastStatus)) $('#snack').classList.remove('on');
   lastStatus = r.status;
 }

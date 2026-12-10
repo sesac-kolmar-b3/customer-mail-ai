@@ -1,10 +1,9 @@
-// [초안 생성] 신호등별 초안
-//  초록 → 담당자 전달용 요약 메일 초안. 단 희망 일정이 불명확하면 고객사 희망 일정 확인 요청 초안만 (담당자 전달 없음)
-//  노랑 → 고객사 정보 확인 요청 초안 (누락 항목 + 희망 일정 확인)
-//         단, 고객에게 물을 항목이 없으면(누락이 '묻지 않는 항목'뿐) 초록과 같이 처리
-//  빨강 → 고객사 첨부 재전송 요청 초안 (+ 희망 일정 확인)
-// 제목·본문은 한국어로 쓴다 (외국어 메일은 번역된 제목 사용). 외국어 메일은 고객 발송용 영문 본문을 참고용으로 함께 만든다.
-// 고객 회신 초안은 영업 담당자가 승인·수정 후 발송한다.
+// [초안 생성] 신호등별 초안 (신호등 ↔ 행동 1:1 일관화)
+//  초록 → 항상 담당자 전달용 요약 메일 초안 (희망 일정이 상대 표현·미정이거나 내용물 미정 용기 선검토여도 담당자 전달 승인)
+//  노랑 → 항상 고객사 정보 확인 요청 초안 (누락 항목 + 첨부 누락 + 불일치 + 희망 일정 확인)
+//  빨강 → 항상 고객사 첨부 재전송 요청 초안 (+ 희망 일정 확인)
+// 제목·본문은 한국어로 쓴다 (외국어 메일은 번역된 제목 사용). 외국어 메일은 고객 발송용 영문 본문(bodyCustomer)을 함께 만든다.
+// 고객 회신 초안은 영업 담당자가 승인·수정 후 발송한다 (외국어 메일은 기본 영문 발송).
 // 모드: Run Once for All Items
 
 // 코드에는 가상 주소만 둔다. 실제 발송·회신 주소는 서버 .env(SALES_STAFF_EMAIL / SMTP_USER) 설정을 따른다.
@@ -42,7 +41,13 @@ function greetingKo(e) {
   const c = comp && !dup ? comp + ' ' : '';
   return `안녕하세요, ${c}${n}.`;
 }
-function greetingEn(e) { const v = e['발신자명'] || ''; return ok(v) && !/미기재/.test(v) ? `Dear ${v.replace(/\s*\(.*\)$/, '')},` : 'Dear Sir or Madam,'; }
+function greetingEn(e) {
+  const v = String(e['발신자명'] || '').trim();
+  if (!ok(v) || /미기재/.test(v)) return 'Dear Sir or Madam,';
+  const m = v.match(/^([^()]+?)\s*\(([^()]+)\)\s*$/);
+  const name = m ? (/[A-Za-zÀ-ɏḀ-ỿ]/.test(m[2]) || !/[가-힣]/.test(m[2]) ? m[2].trim() : m[1].trim()) : v;
+  return `Dear ${name},`;
+}
 const sigKo = `감사합니다.\n${SALES.name} 드림\n${SALES.team} | ${SALES.email}`;
 const sigEn = `Best regards,\n${SALES.nameEn}\nSales Team | ${SALES.email}`;
 
@@ -76,12 +81,23 @@ return $input.all().map((it) => {
   const dateAskEn = !dc.need ? null
     : dc.kind === '상대' ? `Your exact target date (you mentioned "${dc.original}")` : 'Your target date for samples or delivery';
 
-  let draft; let dateDraft = null;
+  let draft; const dateDraft = null;
 
-  // 노랑: 고객에게 물을 항목 (일정 제외). 비어 있으면 고객에게 물을 것이 없으므로 초록처럼 담당자 전달로 간다
-  const asksKo = []; const asksEn = [];
-  if (e && j.signal === '노랑') {
-    j.missing.forEach((k) => {
+  if (!e) {
+    draft = { kind: '수동 확인', to: SALES.email, subject: `[수동 확인] ${m.subject || '(제목 없음)'}`, bodyKo: `AI 분석에 실패해 담당자 확인이 필요합니다.\n사유: ${j.reasons.join(' / ')}`, bodyCustomer: '' };
+  } else if (j.signal === '초록') {
+    // 초록 → 항상 담당자 전달 요약 (희망 일정이 상대 표현/미정이거나 내용물 미정 용기 선검토여도 담당자 전달 승인)
+    draft = {
+      kind: '담당자 전달 요약',
+      to: '',
+      subject: staffSubj(),
+      bodyKo: `■ 요약 3줄\n${m.summary.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+      bodyCustomer: '',
+    };
+  } else if (j.signal === '노랑') {
+    // 노랑 → 항상 고객사 정보 확인 요청 (누락 항목 + 첨부 누락 + 불일치 + 희망 일정 확인)
+    const asksKo = []; const asksEn = [];
+    (j.missing || []).forEach((k) => {
       let ko = ASK_KO[k]; let en = ASK_EN[k];
       const v = e[k] || '';
       if (k === '제품 분류') {
@@ -89,9 +105,6 @@ return $input.all().map((it) => {
         if (amb) {
           ko = `제품 품목 (${amb[1]} 중 진행하실 품목)`;
           en = `Product category (which of ${amb[1]} you will proceed with)`;
-        } else if (/미정/.test(v) || j.productUndecided) {
-          // 구체 후보 없이 아예 내용물 미정인 경우(예: "(누락: 내용물 미정)")만 묻지 않는다
-          ko = null;
         }
       }
       if (ko) { asksKo.push(ko); asksEn.push(en || ko); }
@@ -105,41 +118,18 @@ return $input.all().map((it) => {
       asksKo.push(`본문과 첨부파일의 내용이 서로 다른 항목 확인 (${detail})`);
       asksEn.push(`Clarification on conflicting details between the email body and attachment (${detail})`);
     }
-  }
-  const toStaff = e && (j.signal === '초록' || (j.signal === '노랑' && !asksKo.length));
-
-  if (!e) {
-    draft = { kind: '수동 확인', to: SALES.email, subject: `[수동 확인] ${m.subject || '(제목 없음)'}`, bodyKo: `AI 분석에 실패해 담당자 확인이 필요합니다.\n사유: ${j.reasons.join(' / ')}`, bodyCustomer: '' };
-  } else if (toStaff && dc.need) {
-    // 담당자 전달 대상이지만 희망 일정이 불명확: 고객사에 날짜를 확인하는 회신 초안만 만든다 (2026-12-04 사용자 결정)
-    // 담당자 전달은 하지 않는다 — 고객이 날짜를 회신하면 새 메일로 들어와 다시 분석된다
-    draft = {
-      kind: '희망 일정 확인 요청',
-      to: m.from.email,
-      subject: reSubj('희망 일정 확인 요청'),
-      bodyKo: `${greetingKo(e)}\n${SALES.team} ${SALES.name}입니다.\n\n${topicKo} 잘 받았습니다. 감사합니다.\n일정 검토를 위해 아래 내용을 확인 부탁드립니다.\n\n${list([dateAskKo])}\n\n확인해 주시는 대로 담당 부서에서 검토를 진행하겠습니다.\n\n${sigKo}`,
-      bodyCustomer: foreign ? `${greetingEn(e)}\n\nThank you for your inquiry. To plan the schedule, could you please confirm the following?\n\n${list([dateAskEn])}\n\nOnce confirmed, our team will proceed with the review.\n\n${sigEn}` : '',
-    };
-  } else if (toStaff) {
-    // 담당자 전달 요약 (초록, 또는 고객에게 물을 항목이 없는 노랑 — 예: 고객이 내용물 미정이라고 밝힘)
-    draft = {
-      kind: '담당자 전달 요약',
-      to: '',
-      subject: staffSubj(),
-      bodyKo: `■ 요약 3줄\n${m.summary.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
-      bodyCustomer: '',
-    };
-  } else if (j.signal === '노랑') {
     if (dateAskKo) { asksKo.push(dateAskKo); asksEn.push(dateAskEn); }
-    {
-      draft = {
-        kind: '고객사 정보 확인 요청',
-        to: m.from.email,
-        subject: reSubj('추가 정보 확인 요청'),
-        bodyKo: `${greetingKo(e)}\n${SALES.team} ${SALES.name}입니다.\n\n${topicKo} 잘 받았습니다. 감사합니다.\n원활한 검토를 위해 아래 내용을 확인 부탁드립니다.\n\n${list(asksKo)}\n\n회신 주시는 대로 바로 검토를 진행하겠습니다.\n\n${sigKo}`,
-        bodyCustomer: foreign ? `${greetingEn(e)}\n\nThank you for your inquiry. To review your request, could you please confirm the following?\n\n${list(asksEn)}\n\nWe will start the review as soon as we hear back from you.\n\n${sigEn}` : '',
-      };
+    if (!asksKo.length) {
+      asksKo.push('문의 세부 정보 (담당자님 성함·회사명·의뢰 품목 등 누락 항목)');
+      asksEn.push('Missing details regarding your inquiry (name, company, product category, etc.)');
     }
+    draft = {
+      kind: '고객사 정보 확인 요청',
+      to: m.from.email,
+      subject: reSubj('추가 정보 확인 요청'),
+      bodyKo: `${greetingKo(e)}\n${SALES.team} ${SALES.name}입니다.\n\n${topicKo} 잘 받았습니다. 감사합니다.\n원활한 검토를 위해 아래 내용을 확인 부탁드립니다.\n\n${list(asksKo)}\n\n회신 주시는 대로 바로 검토를 진행하겠습니다.\n\n${sigKo}`,
+      bodyCustomer: foreign ? `${greetingEn(e)}\n\nThank you for your inquiry. To review your request, could you please confirm the following?\n\n${list(asksEn)}\n\nWe will start the review as soon as we hear back from you.\n\n${sigEn}` : '',
+    };
   } else {
     // 파일별 '문제' 문장과 '요청' 문장을 나눠 둔다. 파일이 하나면 번호 없이 한 문단으로 쓰고(요청 중복 방지),
     // 여러 개면 파일별 문제·요청을 번호로 나열한 뒤 마무리 요청은 한 번만 쓴다.

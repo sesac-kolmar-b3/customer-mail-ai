@@ -71,7 +71,18 @@ assert.deepStrictEqual([ok.delivered, ok.deliveredAt, ok.notSentReason], [true, 
   const notified = runNode('08_notify.js', items);
   const colors = new Set(notified.map((i) => i.json.judgement.signal));
   assert.deepStrictEqual([...colors].sort(), ['노랑', '빨강', '초록']);
+  const sigCounts = notified.reduce((a, { json: m }) => ((a[m.judgement.signal] = (a[m.judgement.signal] || 0) + 1), a), {});
+  assert.deepStrictEqual(sigCounts, { 초록: 11, 노랑: 6, 빨강: 3 }, `신호등 분포 불일치: ${JSON.stringify(sigCounts)}`);
   for (const { json: m } of notified) {
+    // 신호등 ↔ 행동 1:1 일관성: 초록=전달 승인(담당자 전달 요약), 노랑·빨강=고객 회신
+    if (m.judgement.signal === '초록') {
+      assert.strictEqual(m.draft.kind, '담당자 전달 요약', `${m.id} 초록 초안 불일치`);
+      assert.strictEqual(m.review.type, '전달 승인', `${m.id} 초록 review.type 불일치`);
+      assert.strictEqual(m.notification.sentAt, null, `${m.id} 초록은 승인 전 미전달`);
+    } else {
+      assert.strictEqual(m.review.type, '고객 회신', `${m.id} ${m.judgement.signal} review.type 불일치`);
+      assert.strictEqual(m.draft.kind, m.judgement.signal === '노랑' ? '고객사 정보 확인 요청' : '고객사 첨부 재전송 요청', `${m.id} 초안 불일치`);
+    }
     const a = m.salesAlert;
     assert.ok(a && a.to[0].id === 'S01' && /kolmar-test\.example$/.test(a.to[0].email), `${m.id} 영업 알림 받는 사람은 가상 주소(실주소는 .env)`);
     assert.ok(a.subject.includes(m.judgement.signal) && a.subject.includes(m.judgement.priority.level), `${m.id} 제목에 신호등·우선순위`);
