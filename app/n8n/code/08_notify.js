@@ -6,12 +6,16 @@
 //  노랑·빨강 고객 회신: 영업 담당자(김지훈)에게만 — 고객 회신 초안 검토 요청
 //        → 고객 회신도 '승인 대기'. 영업 담당자가 [승인·전송] 또는 [수정 후 전송]해야 고객에게 간다.
 //  알림 메일 본문: 신호등 + AI 3줄 요약 (우선순위는 넣지 않음 — 2026-12-07) + (노랑·빨강) 회신 초안 + 메일 원문 + 원본 첨부. 추출값 표는 넣지 않는다.
+//  영업 자동 알림(salesAlert, 2026-12-10 결정): 세 색 모두 분석 직후 영업 담당자에게 메일로 보낸다 (n8n '영업 자동 알림 (SMTP)').
+//        본문은 위와 같고, 머리에 우선순위와 웹 메일함 바로가기를 더한다. 담당자 전달·고객 회신은 여전히 영업 승인 후에만 나간다.
+//  기록 필드: sentAt = 알림을 만든(처리한) 시각 — 화면 호환용 이름이며 실제 발송 시각이 아니다.
+//            실제 발송 여부·시각은 delivered·deliveredAt (12_sales_alert.js·보조 서버가 SMTP 결과로 채움)
 // 메일 클라이언트는 JS가 동작하지 않으므로 번역은 <details> 접기/펼치기로 넣는다.
 // 모드: Run Once for All Items
 
 const STAFF = {
-  sales: { id: 'S01', name: '김지훈', role: '영업 담당자', email: 'kolmartest578@gmail.com' },
-  // 시연용 실제 주소: 영업 담당자(보내는 계정 = SMTP_USER)가 승인하면 n8n이 제형·용기 담당자에게 실제로 발송
+  // 코드에는 가상 주소만 둔다. 실제 수신 주소는 발송할 때 .env에서 읽는다 (영업: SALES_STAFF_EMAIL, 없으면 SMTP_USER / 제형·용기: FORMULA·CONTAINER_STAFF_EMAIL)
+  sales: { id: 'S01', name: '김지훈', role: '영업 담당자', email: 'jihoon.kim@kolmar-test.example' },
   formula: { id: 'S02', name: '이수민', role: '제형 개발 담당자', email: 'sumin.lee@kolmar-test.example' },
   container: { id: 'S03', name: '한서진', role: '용기 소싱 담당자', email: 'seojin.han@kolmar-test.example' },
 };
@@ -29,7 +33,9 @@ function todayDday(p) {
   return `<br><b style="color:${n < 0 ? '#c5221f' : '#202124'}">오늘(${today}) 기준 ${label}</b>`;
 }
 
-function html(m, to, heading) {
+// 메일 프로그램에서도 열리도록 보조 서버 주소(PUBLIC_BASE_URL)를 붙인 절대 링크. 없으면(로컬 시험) 상대 링크
+const base = (m) => String(m.publicBase || '').replace(/\/+$/, '');
+function html(m, to, heading, alert) {
   const j = m.judgement; const e = m.extracted || {}; const d = m.draft;
   const [fg, bg] = COLOR[j.signal] || ['#555', '#eee'];
   const pc = PCOLOR[j.priority.level] || '#5f6368';
@@ -37,7 +43,7 @@ function html(m, to, heading) {
   const scanRes = m.attachmentScan.results || [];
   const attach = (m.attachments || []).map((a, i) => {
     const s = scanRes[i] || {}; const okFile = s.status === '정상';
-    const href = `/api/attachment/${encodeURIComponent(a.storedFile)}`;
+    const href = `${base(m)}/api/attachment/${encodeURIComponent(a.storedFile)}`;
     const img = okFile && a.hasImage ? `<div style="margin-top:6px"><img src="${href}" alt="" style="max-width:320px;max-height:240px;border:1px solid #e0e0e0;border-radius:6px"></div>` : '';
     return `<li style="margin-bottom:6px">📎 <a href="${href}" target="_blank" style="color:#1a73e8">${esc(a.name)}</a> <span style="color:#5f6368">(${(a.size / 1024).toFixed(0)}KB)</span>${okFile ? '' : ` — <b style="color:#c5221f">열람 불가: ${esc(s.issue || s.status)}</b>`}${img}</li>`;
   }).join('');
@@ -66,6 +72,8 @@ function html(m, to, heading) {
       ${m.customer ? `<span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#eef3fe;color:#2a40a8;font-weight:700;margin-left:6px">👤 ${esc(m.customer.status)}</span>` : ''}
     </div>
     <div style="font-size:12px;color:#5f6368;margin-top:6px">판정 사유: ${esc(j.reasons.join(' / '))}${m.customer ? `<br>고객 구분 근거: ${esc(m.customer.basis)}` : ''}</div>
+    ${alert ? `<div style="font-size:13px;margin-top:8px">우선순위: <b style="color:${pc}">${esc(j.priority.level)}</b> <span style="color:#5f6368">(${esc(j.priority.basis || '')})</span>${todayDday(j.priority)}</div>
+    <div style="margin-top:10px;font-size:13px"><b>${esc(alert.action)}</b> — <a href="${base(m)}/#S01/inbox/${encodeURIComponent(m.id)}" style="color:#1a73e8;font-weight:700">웹 메일함에서 열기 →</a></div>` : ''}
   </div>
   <h3 style="margin:20px 0 8px;font-size:15px">📝 요약 3줄</h3>
   <ol style="margin:0;padding-left:20px;line-height:1.7">${m.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
@@ -119,6 +127,7 @@ return $input.all().map((it) => {
   //  초록: 담당자 전달 메일 → 영업 담당자가 [승인·전달] 또는 [수정 후 전달]을 눌러야 담당자에게 간다.
   //  노랑·빨강: 고객 회신 초안 → 영업 담당자가 [승인·전송] 또는 [수정 후 전송]을 눌러야 고객에게 간다.
   //            (영업 담당자에게 가는 검토 요청 알림은 내부 메일이라 바로 보낸다)
+  // sentAt: 처리 시각(화면 호환). 노랑·빨강은 영업 담당자 검토 요청이라 만든 시각을 남기고, 실제 메일 발송 여부는 delivered·deliveredAt로 따로 기록한다
   const notification = {
     to, cc,
     from: 'n8n 문의 자동 분석 <inquiry-bot@kolmar-test.example>',
@@ -128,10 +137,19 @@ return $input.all().map((it) => {
     attachments: (m.attachments || []).map((a, i) => ({ name: a.name, storedFile: a.storedFile, size: a.size, ext: a.ext, status: ((m.attachmentScan.results || [])[i] || {}).status || '' })),
     createdAt: now,
     sentAt: green ? null : now,
-    delivery: green ? '영업 담당자 승인 대기 — 승인 전에는 전달되지 않음' : '영업 담당자 검토 요청 (발송 시뮬레이션 — 실제 메일 미발송)',
+    delivered: false, deliveredAt: null,
+    delivery: green ? '영업 담당자 승인 대기 — 승인 전에는 전달되지 않음' : '영업 담당자 검토 요청 — 영업 자동 알림 메일로 전달 (결과는 salesAlert)',
+  };
+  // 영업 자동 알림: 세 색 모두 영업 담당자에게. 다음 노드(영업 자동 알림 SMTP)가 보내고 12_sales_alert.js가 결과를 기록한다
+  const action = green ? '담당자 전달 승인이 필요합니다' : `고객 회신(${purpose}) 승인이 필요합니다`;
+  const salesAlert = {
+    to: [STAFF.sales],
+    subject: `[문의 알림 · ${j.signal} · ${j.priority.level}] ${heading} — ${action.replace(/이 필요합니다$/, ' 필요')}`,
+    html: html(m, [STAFF.sales], heading, { action }),
+    createdAt: now, delivered: false, deliveredAt: null, delivery: '발송 전',
   };
   const review = green
     ? { type: '전달 승인', status: '승인 대기', approver: STAFF.sales }
     : { type: '고객 회신', status: '승인 대기', approver: STAFF.sales, to: m.draft && m.draft.to };
-  return { json: { ...m, notification, review } };
+  return { json: { ...m, notification, review, salesAlert } };
 });

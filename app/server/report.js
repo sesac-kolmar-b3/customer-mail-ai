@@ -133,6 +133,11 @@ async function buildWorkbook(state) {
     return n > 0 ? `D-${n}` : n === 0 ? 'D-Day' : `D+${-n} (지남)`;
   };
 
+  // 발송 시각 칸: 실제로 SMTP가 받아 준 시각(deliveredAt)만 적는다. 처리 시각(sentAt)은 발송 시각이 아니다
+  const kst = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+  const sentCell = (x, pending) => (!x ? pending : x.deliveredAt ? kst(x.deliveredAt)
+    : x.notSentReason ? `미발송(${x.notSentReason})` : x.sentAt ? '미발송(실제 발송 기록 없음)' : pending);
+
   // 2) 결과 (메일별 3줄 요약 + 추출값)
   const s1 = wb.addWorksheet('결과');
   s1.columns = [
@@ -145,6 +150,7 @@ async function buildWorkbook(state) {
     { header: '초안 종류', key: 'draft', width: 20 }, { header: '알림 수신자', key: 'to', width: 22 },
     { header: '언어', key: 'lang', width: 8 }, { header: '첨부 스캔', key: 'attach', width: 30 },
     { header: '고객 구분', key: 'cust', width: 14 }, { header: '고객 구분 근거', key: 'custBasis', width: 40 },
+    { header: '영업 자동 알림 발송 시각', key: 'alert', width: 24 },
   ];
   for (const r of analyzed) {
     const row = s1.addRow({
@@ -155,6 +161,7 @@ async function buildWorkbook(state) {
       draft: r.draft && r.draft.kind, to: r.notification ? r.notification.to.map((t) => `${t.name} (${t.role})`).join(', ') : '',
       lang: r.language && r.language.name, attach: r.attachmentScan && r.attachmentScan.summary,
       cust: r.customer ? r.customer.status : '', custBasis: r.customer ? r.customer.basis : '',
+      alert: sentCell(r.salesAlert, '미발송(알림 기록 없음)'),
     });
     paintSignal(row.getCell('signal'), r.judgement.signal);
     FIELDS.forEach((f) => { if (REQUIRED.includes(f) && missingLike((r.extracted || {})[f])) row.getCell(f).font = { color: { argb: 'FFC5221F' }, bold: true }; });
@@ -211,11 +218,14 @@ async function buildWorkbook(state) {
   const s5 = wb.addWorksheet('알림 발송 로그');
   s5.columns = [{ header: 'ID', key: 'id', width: 6 }, { header: '받는 사람', key: 'to', width: 34 }, { header: '참조', key: 'cc', width: 34 },
     { header: '제목', key: 'sub', width: 60 }, { header: '발송 시각', key: 't', width: 22 }, { header: '발송 방식', key: 'd', width: 40 }];
+  const who = (list) => (list || []).map((t) => `${t.name} <${t.email}>`).join(', ');
   for (const r of analyzed) {
+    // 영업 자동 알림 (분석 직후, 세 색 모두) — 노랑·빨강은 아래 검토 요청과 같은 메일이라 한 줄로 적는다
+    const a = r.salesAlert;
+    if (a && !(r.review && r.review.type === '고객 회신')) s5.addRow({ id: r.id, to: who(a.to), cc: '', sub: a.subject, t: sentCell(a, '미발송'), d: a.delivery });
     if (!r.notification) continue;
     const n = r.notification;
-    s5.addRow({ id: r.id, to: n.to.map((t) => `${t.name} <${t.email}>`).join(', '), cc: n.cc.map((t) => `${t.name} <${t.email}>`).join(', '),
-      sub: n.subject, t: n.sentAt ? new Date(n.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '미전달 (승인 대기)', d: n.delivery });
+    s5.addRow({ id: r.id, to: who(n.to), cc: who(n.cc), sub: n.subject, t: sentCell(n, '미전달 (승인 대기)'), d: n.delivery });
   }
   styleHeader(s5); wrap(s5);
 

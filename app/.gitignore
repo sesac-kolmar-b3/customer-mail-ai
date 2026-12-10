@@ -1,4 +1,6 @@
 node_modules/
 .env
+# 운영 배포 기본값 (scripts/deploy-pull.sh가 배포본 폴더에 씀)
+.env.defaults
 .n8n-data/
 output/

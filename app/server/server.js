@@ -1,8 +1,10 @@
 // 보조 서버 (http://localhost:3000)
 //  - 메일함 시뮬레이터: n8n이 수신 메일을 가져가는 곳 (POST /api/inbox/fetch)
-//  - 결과 수신: n8n이 분석 결과·알림을 저장 (POST /api/results, /api/run/complete) — 실제 메일 발송 대신 '발송함'에 저장
+//  - 결과 수신: n8n이 분석 결과·알림을 저장 (POST /api/results, /api/run/complete), 실패 기록 (POST /api/run/error)
 //  - 영업 검토: 초록 승인·전달 (POST /api/review/forward), 노랑·빨강 고객 회신 발송 (POST /api/review/reply) — 버튼을 눌렀을 때만
+//    SMTP가 설정돼 있으면 n8n 발송 웹훅으로 실제 발송, 없으면 미발송으로 기록 (delivered·deliveredAt)
 //  - 대시보드 화면 (GET /) 과 결과 xlsx 다운로드 (GET /api/export.xlsx)
+//  - 접근 통제: .env의 HELPER_AUTH가 있으면 모든 요청에 HTTP Basic 인증 (n8n은 공유 비밀 헤더), 발송은 수신자 허용목록 검사
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +12,7 @@ const { loadEnv } = require('./env');
 loadEnv();
 const mailbox = require('./mailbox');
 const report = require('./report');
+const policy = require('./mail-policy');
 
 const ROOT = path.join(__dirname, '..');
 const OUTPUT = path.join(ROOT, 'output');
@@ -18,22 +21,39 @@ const XLSX_FILE = path.join(OUTPUT, '테스트결과_메일분석.xlsx');
 const PORT = +(process.env.HELPER_PORT || 3000);
 const N8N_URL = process.env.N8N_URL || 'http://localhost:5678';
 const WEBHOOK = `${N8N_URL}/webhook/kolmar-inquiry-run`;
+// n8n 웹훅(실행·발송)은 공유 비밀 헤더가 있어야 받는다 (n8n 자격 증명은 scripts/setup-n8n.js가 같은 값으로 만든다)
+const SECRET_HEADERS = { [policy.SECRET_HEADER]: policy.webhookSecret() };
+// 메일 프로그램에서 여는 링크(첨부·웹 메일함)의 기준 주소. 운영은 .env의 PUBLIC_BASE_URL (예: https://메일함 주소)
+const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || `http://localhost:${PORT}`).trim().replace(/\/+$/, '');
 
 // 승인된 담당자 알림을 n8n 발송 웹훅(SMTP)으로 실제 발송한다.
-// 가상 도메인(.example·.test·.invalid) 주소는 실제로 받을 수 없으므로 빼고, SMTP 설정이 없으면 시뮬레이션으로 둔다.
+// 가상 도메인(.example·.test·.invalid) 주소는 실제로 받을 수 없으므로 빼고, SMTP 설정이 없으면 보내지 않는다(미발송 기록).
+// 남은 실제 주소 중 허용목록(mail-policy.js) 밖 주소가 하나라도 있으면 발송 전체를 멈춘다.
 const realAddr = (p) => p && p.email && !/\.(example|test|invalid|localhost)$/i.test(p.email);
-const fmtAddr = (p) => `${p.name ? `"${p.name}" ` : ''}<${p.email}>`;
+// 이름은 고객 메일에서 온다 — 따옴표·꺾쇠·쉼표·줄바꿈을 지워 수신자 주입(허용목록 우회)을 막는다.
+const fmtAddr = (p) => { const name = String(p.name || '').replace(/["<>,;\r\n]/g, '').trim(); return `${name ? `"${name}" ` : ''}<${p.email}>`; };
 // 담당자 실제 주소는 .env에서만 읽는다(공개 저장소에 개인 메일을 두지 않음). 코드·화면·워크플로우에는 가상 주소만 있다.
-const REAL_STAFF = { S02: process.env.FORMULA_STAFF_EMAIL, S03: process.env.CONTAINER_STAFF_EMAIL };
+const REAL_STAFF = { S01: process.env.SALES_STAFF_EMAIL || process.env.SMTP_USER, S02: process.env.FORMULA_STAFF_EMAIL, S03: process.env.CONTAINER_STAFF_EMAIL };
 const withReal = (p) => (p && (REAL_STAFF[p.id] || '').trim() ? { ...p, email: REAL_STAFF[p.id].trim() } : p);
+const smtpOn = () => !!((process.env.SMTP_USER || '').trim() && (process.env.SMTP_PASS || '').trim());
+// 고객이 보낸 원본 첨부를 실제 파일로 붙인다 (메일 프로그램에서 로그인 없이 열림)
+const attachFiles = (list) => (list || []).map((a) => {
+  const p = a && a.storedFile && mailbox.attachmentPath(a.storedFile);
+  return p ? { name: a.name || path.basename(p), mime: mailbox.MIME[path.extname(p).slice(1).toLowerCase()] || 'application/octet-stream', base64: fs.readFileSync(p).toString('base64') } : null;
+}).filter(Boolean);
 async function sendViaN8n(n) {
   const to = (n.to || []).map(withReal).filter(realAddr); const cc = (n.cc || []).map(withReal).filter(realAddr);
-  if (!(process.env.SMTP_USER || '').trim() || !(process.env.SMTP_PASS || '').trim()) return { skipped: 'SMTP 미설정, 실제 메일 미발송' };
-  if (!to.length) return { skipped: '받는 사람이 모두 가상 주소라 실제 메일 미발송' };
+  if (!to.length) return { skipped: '받는 사람이 모두 가상 주소' };
+  const blocked = policy.blockedRecipients([...to, ...cc].map((p) => p.email));
+  if (blocked.length) {
+    console.warn(`[발송 중단] 허용목록 밖 수신자: ${blocked.join(', ')} — 제목: ${n.subject}`);
+    return { ok: false, blocked, accepted: [], error: `허용목록 밖 수신자 ${blocked.join(', ')} — 발송 전체 중단` };
+  }
+  if (!smtpOn()) return { skipped: 'SMTP 미설정' };
   try {
     const r = await fetch(`${N8N_URL}/webhook/kolmar-send`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30000),
-      body: JSON.stringify({ from: `"${String(n.fromName || '콜마 문의 자동 분석').replace(/"/g, '')}" <${process.env.SMTP_USER.trim()}>`, to: to.map(fmtAddr).join(', '), cc: cc.map(fmtAddr).join(', '), subject: n.subject, html: n.html }),
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...SECRET_HEADERS }, signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ from: `"${String(n.fromName || '콜마 문의 자동 분석').replace(/"/g, '')}" <${process.env.SMTP_USER.trim()}>`, to: to.map(fmtAddr).join(', '), cc: cc.map(fmtAddr).join(', '), subject: n.subject, html: n.html, attachments: attachFiles(n.attachments) }),
     });
     const j = await r.json().catch(() => ({ ok: false, error: `n8n 응답 ${r.status}` }));
     return { ok: !!j.ok, messageId: j.messageId || '', accepted: j.accepted || [], error: j.error || (j.ok ? '' : `n8n 응답 ${r.status}`) };
@@ -41,6 +61,40 @@ async function sendViaN8n(n) {
     return { ok: false, accepted: [], error: `n8n 발송 웹훅 호출 실패: ${e.message}` };
   }
 }
+const textHtml = (body) => `<div style="font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-size:14px;color:#1c1b29;white-space:pre-wrap;line-height:1.7;max-width:760px">${escHtml(body)}</div>`;
+
+// ── 처리 실패 기록·운영 담당 알림 (n8n Error Trigger, AI 분석 실패) ──
+// 같은 실행·같은 종류의 오류는 한 번만 알린다. 받는 사람: OPS_EMAIL, 없으면 영업 담당자(SALES_STAFF_EMAIL·SMTP_USER)
+const alerted = new Set();
+function recordError(e) {
+  const err = { at: new Date().toISOString(), ...e };
+  state.errors = [...(state.errors || []), err].slice(-200);
+  console.error(`[처리 오류] ${err.kind} — 실행 ${err.executionId || '-'} ${err.mailId || ''} ${err.node || ''}: ${err.message}`);
+  const key = `${err.kind}:${err.executionId || err.mailId || err.at}`;
+  // 발송 웹훅 자체가 실패한 경우는 메일로 알리면 같은 실패가 되풀이되므로 기록만 한다
+  if (!alerted.has(key) && !err.sendPath) {
+    alerted.add(key);
+    const to = (process.env.OPS_EMAIL || process.env.SALES_STAFF_EMAIL || process.env.SMTP_USER || '').trim();
+    const lines = [`종류: ${err.kind}`, `시각: ${new Date(err.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}`, `n8n 실행: ${err.executionId || '-'}${err.url ? ` (${err.url})` : ''}`,
+      err.node && `실패 노드: ${err.node}`, err.mailId && `메일: ${err.mailId}`, `내용: ${err.message}`, '',
+      '문의 메일은 사라지지 않았습니다. 웹 메일함 결과, 보조 서버 output/results.json의 pending·errors, n8n 실행 기록에서 원본을 확인하세요.', PUBLIC_BASE].filter((x) => x !== undefined && x !== false && x !== null);
+    const send = to ? sendViaN8n({ to: [{ name: '운영 담당', email: to }], subject: `[콜마 문의 자동 분석] 처리 오류 — ${err.kind}`, html: textHtml(lines.join('\n')), fromName: '콜마 문의 자동 분석 (오류 알림)' })
+      : Promise.resolve({ skipped: '운영 담당 주소 없음 (OPS_EMAIL)' });
+    send.then((s) => { Object.assign(err, { alert: policy.deliveryOf(s, '운영 담당 알림') }); save(); }).catch(() => {});
+  }
+  return err;
+}
+// 받은 뒤 결과가 오지 않는 IMAP 메일(n8n 중단·멈춤, 보조 서버 재시작 등 Error Trigger가 못 잡는 경우)도 운영 담당에게 알린다
+const STALE_MS = +(process.env.PENDING_STALE_MIN || 15) * 60000;
+function checkStalePending() {
+  for (const p of Object.values(state.pending || {})) {
+    if (p.staleAlerted || Date.now() - Date.parse(p.ingestedAt) < STALE_MS) continue;
+    p.staleAlerted = new Date().toISOString();
+    recordError({ kind: '수신 메일 처리 미완료', executionId: p.executionId, mailId: p.id, message: `${p.from} · ${p.subject || '(제목 없음)'} — 받은 지 ${Math.round((Date.now() - Date.parse(p.ingestedAt)) / 60000)}분이 지나도 분석 결과가 없음${p.error ? ` (${p.error})` : ''}` });
+    save();
+  }
+}
+setInterval(checkStalePending, Math.min(STALE_MS, 60000)).unref();
 fs.mkdirSync(OUTPUT, { recursive: true });
 
 // start.js 로 띄우면 n8n이 최신 워크플로우를 로드할 때까지 실행을 막는다 (npm run server 단독 실행 시에는 바로 허용)
@@ -60,6 +114,8 @@ if (fs.existsSync(STATE_FILE)) {
 const listeners = new Set();
 const notify = () => { for (const res of listeners) res.write('event: state\ndata: {}\n\n'); };
 const save = () => { fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf8'); notify(); };
+// 새 분석 실행(대시보드·수동)은 결과를 비우되, 실제 메일함(IMAP)으로 받은 결과·처리 중 기록·오류 기록·직접 쓴 메일은 남긴다
+const freshState = (run) => ({ run, results: state.results.filter((r) => r.source === 'imap'), composed: state.composed || [], pending: state.pending || {}, errors: state.errors || [] });
 
 function send(res, code, body, type = 'application/json; charset=utf-8') {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -78,15 +134,28 @@ function readBody(req) {
 }
 
 // ── 영업 담당자 검토 (승인·전달 / 고객 회신 발송) ──
-// 자동 전달·자동 발송은 없다. 아래 API는 영업 담당자가 화면에서 버튼을 눌렀을 때만 호출된다. 실제 메일은 보내지 않는다(발송 시뮬레이션).
+// 담당자 전달·고객 회신에는 자동 발송이 없다. 아래 API는 영업 담당자가 화면에서 버튼을 눌렀을 때만 호출된다.
+// (영업 담당자 본인에게 가는 분석 알림만 n8n이 분석 직후 자동으로 보낸다 — 08_notify.js·12_sales_alert.js)
+// 기록 필드: sentAt = 영업 담당자가 승인·전송을 처리한 시각(화면 호환용 이름, 실제 발송 시각 아님)
+//           delivered·deliveredAt = SMTP가 실제로 받아 준 경우에만 true·시각, delivery = 사람이 읽는 결과 문구
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // 담당자 전달 메일: 화면의 '담당자 전달 승인 대기' 카드에 보이는 모습 그대로 보낸다 (고치지 않고 승인해도, 고친 뒤 승인해도 같은 형식)
 const initialOf = (name) => (String(name || '?').replace(/^\(.*?:\s*/, '').trim()[0] || '?').toUpperCase();
 const colorOf = (v) => { let h = 0; for (const c of String(v)) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h}, 45%, 45%)`; };
+const SIGNAL_COLOR = { '초록': ['#1e8e3e', '#e6f4ea'], '노랑': ['#b06000', '#fef7e0'], '빨강': ['#c5221f', '#fce8e6'] };
+// 머리말: 신호등 · 문의유형 · 판정 사유 (담당자가 메일 첫 화면에서 바로 판단하도록)
+function signalHeadHtml(r) {
+  const j = r.judgement || {}; const [fg, bg] = SIGNAL_COLOR[j.signal] || ['#555', '#eee'];
+  return `<div style="padding:10px 14px;border-radius:10px;background:${bg};border-left:5px solid ${fg};margin:0 0 16px">
+    <span style="display:inline-block;padding:2px 10px;border-radius:12px;background:${fg};color:#fff;font-weight:700">● ${escHtml(j.signal || '-')}</span>
+    <span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#f1f3f4;margin-left:6px">${escHtml((r.extracted || {})['문의유형'] || '문의유형 확인 필요')}</span>
+    <div style="font-size:12px;color:#5f6368;margin-top:6px">판정 사유: ${escHtml((j.reasons || []).join(' / ') || '-')}</div></div>`;
+}
 function forwardHtml(r, body, base = '') {
   const who = r.from.name || r.from.email;
   const to = (r.to && (r.to.raw || r.to.email)) || '';
   return `<div style="font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-size:14px;color:#1c1b29;max-width:760px">
+  ${signalHeadHtml(r)}
   <div style="white-space:pre-wrap;line-height:1.7;margin:4px 0 18px">${escHtml(body)}</div>
   <div style="font-size:12px;font-weight:700;color:#a09fb2;margin:0 0 8px 2px">[고객사 메일 원문]</div>
   <div style="background:#f7f7fa;border-radius:12px;padding:16px 18px 18px">
@@ -106,7 +175,8 @@ function translationHtml(r) {
   if (!(r.language && r.language.needsTranslation) || !tr || !(tr.body || tr.subject)) return '';
   return `<div style="margin:14px 0 0 46px;padding:12px 14px;border-radius:10px;background:#eef3fe;font-size:13px"><div style="font-size:11.5px;font-weight:700;color:#3b5bdb;margin-bottom:6px">🌐 한국어 번역 · AI</div>${tr.subject ? `<b>${escHtml(tr.subject)}</b>` : ''}<div style="white-space:pre-wrap;line-height:1.7;margin-top:6px">${escHtml(tr.body || '')}</div></div>`;
 }
-// 첨부: 화면의 첨부 카드처럼 (누르면 파일이 열린다 — 메일 프로그램에서도 열리도록 서버 주소를 붙인 링크)
+// 첨부: 화면의 첨부 카드처럼 (누르면 파일이 열린다 — 메일 프로그램에서도 열리도록 서버 주소를 붙인 링크).
+// 실제 발송 때는 원본 파일도 메일 첨부로 붙는다(attachFiles) — 링크는 웹 메일함 로그인이 필요할 수 있다
 function attachmentCardsHtml(r, base = '') {
   const scan = (r.attachmentScan && r.attachmentScan.results) || [];
   const icon = (ext) => ({ pdf: '📕', xlsx: '📗', docx: '📘', zip: '🗜', jpg: '🖼', jpeg: '🖼', png: '🖼' }[ext] || '📄');
@@ -159,13 +229,13 @@ const routes = {
     if (!(await waitReady(90000))) return send(res, 503, { error: 'n8n이 아직 워크플로우를 불러오는 중입니다. 잠시 후 다시 실행하세요.' });
     // set: 'dataset'(기본) | 'holdout'(과적합 검증용 test_holdout/) — n8n이 /api/inbox/fetch로 메일을 가져갈 때 쓴다
     inboxSet = body.set === 'holdout' ? 'holdout' : 'dataset';
-    state = { run: { status: 'requested', requestedAt: new Date().toISOString(), noise: !!body.noise, set: inboxSet, trigger: 'dashboard' }, results: [], composed: state.composed || [] };
+    state = freshState({ status: 'requested', requestedAt: new Date().toISOString(), noise: !!body.noise, set: inboxSet, trigger: 'dashboard' });
     save();
     try {
       // n8n 시작 직후에는 워크플로우 활성화가 끝나기 전까지 웹훅이 404를 낼 수 있어 잠시 재시도한다
       let r;
       for (let i = 0; i < 6; i++) {
-        r = await fetch(WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ noise: !!body.noise }) });
+        r = await fetch(WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json', ...SECRET_HEADERS }, body: JSON.stringify({ noise: !!body.noise }) });
         if (r.status !== 404) break;
         await new Promise((ok) => setTimeout(ok, 2500));
       }
@@ -187,15 +257,12 @@ const routes = {
     const now = new Date().toISOString();
     // 고치지 않고 승인해도, 고친 뒤 승인해도 화면 카드와 같은 형식 (본문: 고친 내용 또는 AI 요약 초안)
     if (edited) r.notification.subject = String(b.subject || r.notification.subject).trim();
-    const base = req.headers.host ? `${String(req.headers['x-forwarded-proto'] || 'http').split(',')[0]}://${req.headers.host}` : '';
+    const base = process.env.PUBLIC_BASE_URL ? PUBLIC_BASE : req.headers.host ? `${String(req.headers['x-forwarded-proto'] || 'http').split(',')[0]}://${req.headers.host}` : '';
     r.notification.html = forwardHtml(r, edited ? b.body : ((r.draft && r.draft.bodyKo) || (r.summary || []).join('\n')), base);
-    r.notification.sentAt = now;
+    r.notification.sentAt = now; // 처리 시각(화면 호환). 실제 발송 여부·시각은 delivered·deliveredAt
     const who = edited ? '영업 담당자 수정 후 전달' : '영업 담당자 승인 후 전달';
     const sent = await sendViaN8n(r.notification);
-    r.notification.delivery = sent.skipped ? `${who} (발송 시뮬레이션 — ${sent.skipped})`
-      : sent.ok ? `${who} — n8n SMTP 실제 발송 완료 (${sent.accepted.join(', ')})`
-      : `${who} — 실제 발송 실패: ${sent.error}`;
-    r.notification.sendResult = sent;
+    Object.assign(r.notification, policy.deliveryOf(sent, who, now), { sendResult: sent });
     r.review = { ...r.review, status: '전달 완료', decidedAt: now, edited: !!edited };
     save();
     send(res, 200, { ok: true, result: r });
@@ -217,13 +284,18 @@ const routes = {
     if (editedReq && !b.body.trim()) return send(res, 400, { error: '본문이 비어 있습니다.' });
     const body = editedReq ? b.body : original;
     const subject = String((editedReq && b.subject) || d.subject).trim();
-    const done = { ...cur, status: '발송 완료', sentAt: new Date().toISOString(), sent: {
+    // 승인 후 고객에게 실제 발송: SMTP가 있고 받는 주소가 허용목록 안이면 보낸다. 아니면 미발송으로 기록한다.
+    const now = new Date().toISOString();
+    const approver = (r.review.approver && r.review.approver.name) || '영업 담당자';
+    const sent = await sendViaN8n({ to: [mailbox.parseAddress(d.to)], subject, html: textHtml(body), fromName: `한국콜마 ${approver}` });
+    // status '발송 완료'는 '영업 승인·전송 처리 완료'(화면 호환용 이름), sentAt은 처리 시각. 실제 발송 여부는 sent.delivered
+    const done = { ...cur, status: '발송 완료', sentAt: now, sent: {
       to: d.to, subject, body, lang,
       edited: body !== original || subject !== d.subject,
-      delivery: `${editedReq ? '영업 담당자 수정 후 전송' : '영업 담당자 승인 후 전송'} (발송 시뮬레이션 — 실제 메일 미발송)` } };
+      ...policy.deliveryOf(sent, editedReq ? '영업 담당자 수정 후 전송' : '영업 담당자 승인 후 전송', now), sendResult: sent } };
     if (isDate) r.review = { ...r.review, dateReply: done }; else r.review = done;
     save();
-    send(res, 200, { ok: true, result: r });
+    send(res, 200, { ok: true, result: r, ...(done.sent.delivered ? {} : { warning: done.sent.delivery }) });
   },
   // 별표: 담당자별로 서버에 저장해 어느 PC에서 열어도 같은 별표가 보인다 (state.stars = { S01: ['F02', ...] })
   // 새 분석 실행(/api/run)이 결과를 비우면 별표도 함께 비워진다
@@ -241,7 +313,8 @@ const routes = {
     send(res, 200, { ok: true, staff, stars: stars[staff] });
   },
   // 새 메일 쓰기: 초안과 별개로 담당자가 직접 쓰는 일반 메일. 보낸 메일은 state.composed에 남아 그 담당자의 보낸편지함에 보인다
-  //  실제 발송은 고객 회신과 같은 경로(n8n SMTP) — SMTP 미설정이거나 받는 주소가 모두 가상(.example 등)이면 발송 시뮬레이션
+  //  실제 발송은 고객 회신과 같은 경로(n8n SMTP) — SMTP 미설정이거나 받는 주소가 모두 가상(.example 등)이면 미발송(발송 시뮬레이션)
+  //  허용목록 밖 주소가 하나라도 있으면 보내지 않고 기록만 남긴 뒤 403
   'POST /api/compose': async (req, res) => {
     const b = await readBody(req);
     const staff = String(b.staff || ''); const subject = String(b.subject || '').trim(); const body = String(b.body || '');
@@ -256,15 +329,18 @@ const routes = {
     if (!to.length) return send(res, 400, { error: '받는 사람을 입력하세요.' });
     if (!subject && !body.trim()) return send(res, 400, { error: '제목이나 본문을 입력하세요.' });
     const fromName = String(b.fromName || '').slice(0, 40);
-    const html = `<div style="font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-size:14px;color:#1c1b29;white-space:pre-wrap;line-height:1.7;max-width:760px">${escHtml(body)}</div>`;
-    const sent = await sendViaN8n({ to, cc, subject, html, fromName });
+    const sent = await sendViaN8n({ to, cc, subject, html: textHtml(body), fromName });
+    const now = new Date().toISOString();
+    const result = policy.deliveryOf(sent, '', now);
     const mail = {
-      id: `M${Date.now()}`, composed: true, staff, fromName, to, cc, subject, body, sentAt: new Date().toISOString(),
-      delivery: sent.skipped ? `발송 시뮬레이션 — ${sent.skipped}` : sent.ok ? `n8n SMTP 실제 발송 완료 (${sent.accepted.join(', ')})` : `실제 발송 실패: ${sent.error}`,
+      id: `M${Date.now()}`, composed: true, staff, fromName, to, cc, subject, body, sentAt: now, // sentAt = 처리 시각(화면 호환)
+      ...result,
+      // 화면(mail.html)은 '발송 시뮬레이션' 문구로 '실제로 나가지 않음' 안내를 띄운다
+      delivery: sent.skipped ? `발송 시뮬레이션 — ${sent.skipped}` : result.delivery,
     };
     state.composed = [...(state.composed || []), mail];
     save();
-    send(res, sent.ok === false && !sent.skipped ? 502 : 200, { ok: sent.ok !== false || !!sent.skipped, mail, error: sent.ok === false ? sent.error : '' });
+    send(res, sent.blocked ? 403 : sent.ok === false ? 502 : 200, { ok: sent.ok !== false || !!sent.skipped, mail, error: sent.ok === false ? sent.error : '' });
   },
   'GET /api/export.xlsx': async (req, res) => {
     await writeXlsx();
@@ -280,26 +356,69 @@ const routes = {
   'POST /api/inbox/fetch': async (req, res) => {
     const body = await readBody(req);
     const mails = await mailbox.loadInbox({ noise: !!body.noise, set: inboxSet });
-    state = { run: { status: 'running', startedAt: new Date().toISOString(), noise: !!body.noise, trigger: body.trigger || 'manual', executionId: body.executionId || null, received: mails.length }, results: [], composed: state.composed || [] };
+    state = freshState({ status: 'running', startedAt: new Date().toISOString(), noise: !!body.noise, trigger: body.trigger || 'manual', executionId: body.executionId || null, received: mails.length });
     save();
     const llm = llmInfo();
-    send(res, 200, mails.map((m) => ({ ...m, llm })));
+    send(res, 200, mails.map((m) => ({ ...m, llm, publicBase: PUBLIC_BASE })));
   },
   // 실제 메일함(IMAP) 수신: n8n Email Trigger가 새 메일마다 호출. 버튼 실행과 달리 기존 결과를 지우지 않고 덧붙인다
+  //  - 받은 즉시 pending에 기록한다 → 뒤 노드가 실패해도(IMAP은 이미 읽음 처리) 문의가 사라지지 않는다. 결과가 저장되면 지운다
+  //  - prior: 이전에 IMAP으로 받은 메일. 1차 정제가 같은 규칙으로 한 통씩 들어온 중복 메일을 거른다 (결과에는 저장하지 않음)
   'POST /api/inbox/ingest': async (req, res) => {
     const b = await readBody(req);
     const mail = await mailbox.fromImap(b);
-    state.run = { ...state.run, status: 'running', startedAt: new Date().toISOString(), trigger: 'imap', executionId: b.executionId || null };
+    // 우리 발송 계정(SMTP_USER)이 보낸 메일(영업 자동 알림·운영 알림·승인 전달)이 감시 중인 받은편지함에 다시 들어오면 분석하지 않는다
+    // — 알림이 새 문의로 분석되어 또 알림을 보내는 반복을 막는다. 1차 정제가 ownMail 표시를 보고 버린다
+    const own = (process.env.SMTP_USER || '').trim().toLowerCase();
+    if (own && String(mail.from.email || '').trim().toLowerCase() === own) {
+      console.log(`[IMAP] 발송 계정이 보낸 메일이라 분석하지 않음: ${mail.subject}`);
+      return send(res, 200, { ...mail, ownMail: true });
+    }
+    // 이미 처리한(결과 저장 또는 처리 중인) Message-ID가 다시 오면 건너뛴다 — 재분석(LLM 호출)·영업 알림·담당자 알림 없이 기존 결과 유지.
+    // 처리 실패(failedAt)로 남은 메일은 다시 받으면 처리한다. 1차 정제가 alreadyProcessed 표시를 보고 버린다
+    const mid = mail.messageId;
+    if (mid && (state.results.some((r) => r.messageId === mid) || Object.values(state.pending || {}).some((p) => p.messageId === mid && !p.failedAt))) {
+      console.log(`[IMAP] 이미 처리한 메일(Message-ID ${mid})이라 다시 분석하지 않음: ${mail.subject}`);
+      return send(res, 200, { ...mail, alreadyProcessed: true });
+    }
+    // 같은 테스트 태그(X-Kolmar-Id)로 다른 메일이 또 오면 앞 결과를 덮어쓰지 않게 ID를 바꾼다 (중복 판정은 1차 정제가 한다)
+    if (state.results.some((r) => r.id === mail.id && r.messageId && r.messageId !== mail.messageId)) {
+      mail.id = `${mail.id}-${require('crypto').createHash('sha1').update(mail.messageId || String(Date.now())).digest('hex').slice(0, 4).toUpperCase()}`;
+    }
+    // 중복으로 제외된 결과는 원본 후보가 아니다 — 같은 Message-ID가 다시 오면 자기 중복본을 원본으로 삼아 분석 결과를 덮어쓰게 된다
+    const prior = state.results.filter((r) => r.source === 'imap' && r.id !== mail.id && !r.excluded)
+      .map(({ id, receivedAt, receivedEpoch, from, subject, body, attachments }) => ({ id, receivedAt, receivedEpoch, from, subject, body, attachments: (attachments || []).map(({ name, size }) => ({ name, size })) }));
+    const now = new Date().toISOString();
+    state.pending = { ...(state.pending || {}), [mail.id]: { id: mail.id, messageId: mail.messageId, subject: mail.subject, from: mail.from.raw || mail.from.email, ingestedAt: now, executionId: b.executionId || null } };
+    state.run = { ...state.run, status: 'running', startedAt: now, trigger: 'imap', executionId: b.executionId || null, error: undefined };
     save();
-    send(res, 200, { ...mail, llm: llmInfo() });
+    send(res, 200, { ...mail, llm: llmInfo(), publicBase: PUBLIC_BASE, prior });
   },
   'POST /api/results': async (req, res) => {
     const r = await readBody(req);
     if (!r.id) return send(res, 400, { error: 'id 없음' });
     state.results = state.results.filter((x) => x.id !== r.id).concat([{ ...r, savedAt: new Date().toISOString() }]);
+    if (state.pending && state.pending[r.id]) { const { [r.id]: done, ...rest } = state.pending; state.pending = rest; }
     if (state.run.status !== 'running') state.run = { ...state.run, status: 'running', startedAt: state.run.startedAt || new Date().toISOString() };
+    // IMAP으로 받은 메일이 중복·빈 메일로 제외되면 완료 통보 경로를 타지 않으므로, 처리 대기 메일이 없으면 여기서 실행을 끝낸다
+    if (r.excluded && state.run.trigger === 'imap' && !Object.keys(state.pending || {}).length) state.run = { ...state.run, status: 'done', finishedAt: new Date().toISOString() };
+    // AI 분석 실패(외부 API 오류·시간 초과)는 결과를 노랑으로 남기고(06_judge.js) 운영 담당에게도 알린다
+    if (r.analysisMeta && r.analysisMeta.error) recordError({ kind: 'AI 분석 실패', executionId: state.run.executionId, mailId: r.id, message: String(r.analysisMeta.error).slice(0, 300) });
     save();
     send(res, 200, { ok: true, id: r.id, delivered: r.notification ? 'outbox' : 'excluded' });
+  },
+  // n8n Error Trigger(같은 워크플로우 안)가 실행 실패 때 호출: 오류 기록 + 운영 담당 알림 + 이 실행으로 받은 IMAP 메일을 '처리 실패'로 표시
+  'POST /api/run/error': async (req, res) => {
+    const b = await readBody(req);
+    const ex = b.execution || {};
+    const node = ex.lastNodeExecuted || '';
+    const err = recordError({ kind: '워크플로우 실행 실패', executionId: ex.id || null, url: ex.url || '', node, mode: ex.mode || '',
+      message: String((ex.error && (ex.error.message || ex.error.description)) || '알 수 없는 오류').slice(0, 500),
+      sendPath: ['발송 요청 (웹훅)', '발송 첨부 변환', '담당자 메일 발송 (SMTP)', '발송 결과 응답'].includes(node) });
+    for (const p of Object.values(state.pending || {})) if (ex.id && String(p.executionId) === String(ex.id)) Object.assign(p, { failedAt: err.at, error: `${node}: ${err.message}` });
+    if (ex.id && String(state.run.executionId) === String(ex.id)) state.run = { ...state.run, status: 'error', error: `n8n 실행 ${ex.id} 실패 (${node}): ${err.message}` };
+    save();
+    send(res, 200, { ok: true });
   },
   'POST /api/run/complete': async (req, res) => {
     const body = await readBody(req);
@@ -315,6 +434,10 @@ const routes = {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  if (!policy.authorized(req.headers)) {
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="kolmar-mail", charset="UTF-8"', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ error: '인증이 필요합니다.' }));
+  }
   try {
     const m = url.pathname.match(/^\/api\/attachment\/([^/]+)$/);
     if (req.method === 'GET' && m) {
@@ -337,4 +460,7 @@ server.listen(PORT, () => {
   const l = llmInfo();
   console.log(`[보조 서버] 대시보드 http://localhost:${PORT}  |  n8n 웹훅 ${WEBHOOK}`);
   console.log(`[보조 서버] 분석 엔진: ${l.enabled ? `OpenAI (${l.model})` : '규칙 기반 대체 분석 (.env 에 OPENAI_API_KEY 없음)'}`);
+  console.log((process.env.HELPER_AUTH || '').trim() ? '[보조 서버] 접근 통제: HTTP Basic 인증 사용 (HELPER_AUTH)'
+    : '[보조 서버] ⚠ 접근 통제 꺼짐 — 외부에 공개하는 서버는 .env 에 HELPER_AUTH=아이디:비밀번호 를 설정하세요');
+  checkStalePending(); // 꺼져 있던 동안 처리가 끝나지 않은 메일
 });

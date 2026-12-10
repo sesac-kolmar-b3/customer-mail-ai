@@ -4,6 +4,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { ROOT, N8N_BIN, n8nEnv } = require('./n8n-env');
+const { webhookSecret, SECRET_HEADER } = require('../server/mail-policy');
 const WF_ID = 'KolmaInquiryAI01';
 const CRED_ID = 'KolmaOpenAIKey01';
 
@@ -37,7 +38,9 @@ fs.writeFileSync(smtpFile, JSON.stringify([{
   id: 'KolmaSmtp01',
   name: '알림 발송 SMTP',
   type: 'smtp',
-  data: { user: smtpUser || 'NOT_SET', password: smtpPass || 'NOT_SET', host: process.env.SMTP_HOST || 'smtp.gmail.com', port: +(process.env.SMTP_PORT || 465), secure: true },
+  // secure: 465(Gmail 기본)는 TLS 직접 연결. 587이나 로컬 시험용 수집기는 SMTP_SECURE=false
+  data: { user: smtpUser || 'NOT_SET', password: smtpPass || 'NOT_SET', host: process.env.SMTP_HOST || 'smtp.gmail.com', port: +(process.env.SMTP_PORT || 465),
+    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : +(process.env.SMTP_PORT || 465) === 465 },
 }]), 'utf8');
 try {
   run(['import:credentials', `--input=${smtpFile}`]);
@@ -60,6 +63,16 @@ try {
   fs.rmSync(imapFile, { force: true });
 }
 console.log(`  IMAP 자격 증명: ${smtpUser && smtpPass ? `설정됨 (${smtpUser} 받은편지함)` : '없음 (메일함 자동 수신 꺼짐)'}`);
+
+// ①-4 공유 비밀 (Header Auth) — 발송·실행 웹훅 인증과 n8n → 보조 서버 호출에 같이 쓴다. 값은 보조 서버와 같은 규칙(mail-policy.js)으로 만든다
+const secretFile = path.join(ROOT, '.n8n-data', `cred-secret-${process.pid}.json`);
+fs.writeFileSync(secretFile, JSON.stringify([{ id: 'KolmaHelperKey01', name: '보조 서버·웹훅 공유 비밀 (Header Auth)', type: 'httpHeaderAuth', data: { name: SECRET_HEADER, value: webhookSecret() } }]), 'utf8');
+try {
+  run(['import:credentials', `--input=${secretFile}`]);
+} finally {
+  fs.rmSync(secretFile, { force: true });
+}
+console.log(`  공유 비밀(웹훅 인증): ${(process.env.WEBHOOK_SECRET || '').trim() ? 'WEBHOOK_SECRET' : process.env.SMTP_PASS || process.env.HELPER_AUTH ? '.env 비밀값에서 생성' : '개발용 기본값'}`);
 
 // ② 워크플로우 가져오기 · ③ 게시
 run(['import:workflow', `--input=${path.join(ROOT, 'n8n', 'workflow.json')}`]);

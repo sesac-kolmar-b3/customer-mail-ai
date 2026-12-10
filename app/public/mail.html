@@ -449,7 +449,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const FIELDS = ['수신일시','발신자명','발신자 이메일','고객사명','이메일 제목','문의유형','제품 분류','제품명','요구일자','사용감','색상','효능 효과','컨셉','인증(비건/할랄/천연유기농)','기타 정보'];
 const REQUIRED = FIELDS.slice(0, 7);
 const STAFF = [
-  { id: 'S01', name: '김지훈', role: '영업 담당자', email: 'kolmartest578@gmail.com', color: '#3451d1' },
+  { id: 'S01', name: '김지훈', role: '영업 담당자', email: 'jihoon.kim@kolmar-test.example', color: '#3451d1' },
   { id: 'S02', name: '이수민', role: '제형 개발 담당자', email: 'sumin.lee@kolmar-test.example', color: '#0f8a7e' },
   { id: 'S03', name: '한서진', role: '용기 소싱 담당자', email: 'seojin.han@kolmar-test.example', color: '#b4572a' },
 ];
@@ -537,9 +537,16 @@ const isSent = (r) => ['전달 완료', '발송 완료'].includes(rv(r).status) 
 const composedFor = (id) => (S.composed || []).filter((m) => m.staff === id);
 const sentAtOf = (r) => r.composed ? r.sentAt : rv(r).type === '전달 승인' ? (r.notification && r.notification.sentAt) || (dateRv(r) && dateRv(r).sentAt) : rv(r).sentAt;
 function rvTag(r) {
-  const s = rv(r).status;
-  const cls = ['승인 대기', '초안'].includes(s) ? 'wait' : 'done';
-  const txt = s === '초안' ? '승인 대기' : s === '발송 완료' ? '전송 완료' : s;
+  const v = rv(r);
+  const s = v.status;
+  const notSent = (s === '발송 완료' && v.sent && v.sent.delivered === false)
+    || (s === '전달 완료' && r.notification && r.notification.delivered === false);
+  const cls = ['승인 대기', '초안'].includes(s) ? 'wait' : notSent ? 'draft' : 'done';
+  const txt = s === '초안' ? '승인 대기'
+    : notSent ? '승인 완료 · 미발송'
+    : s === '발송 완료' ? (v.sent && v.sent.delivered === true ? '전송 완료 · 실제 발송' : '전송 완료')
+    : s === '전달 완료' ? (r.notification && r.notification.delivered === true ? '전달 완료 · 실제 발송' : '전달 완료')
+    : s;
   return `<span class="tag t-rv ${cls}">${txt}</span>${pendingDate(r) && s !== '승인 대기' ? '<span class="tag t-rv wait">일정 확인 회신 대기</span>' : ''}`;
 }
 // 왼쪽 메뉴 아이콘: 회색 2D 선 아이콘 (Material 아이콘 모양, 색은 .fi .ic 에서 지정)
@@ -706,14 +713,22 @@ function renderList() {
   if (f.kind === 'draft') items = [...items].sort((a, b) => a.id.localeCompare(b.id));
   if (f.kind === 'sent') items = [...items].sort((a, b) => String(sentAtOf(b)).localeCompare(String(sentAtOf(a))));
   // 정렬 (받은편지함·별표·승인 대기): 시간순 = D-3 이내(지난 것 포함) 메일을 맨 위에 모으고, 그 안과 나머지는 각각 받은 시각 최신 순
-  // 긴급순 = D-day가 있는 메일을 남은 날 적은 순(지난 것이 맨 위), 같으면 최신 순 → D-day 없는(일정 미정) 메일은 그 아래 오래된 순(오래 기다린 메일 먼저)
+  // 긴급순 = 긴급(D-14 이내·지난 것 포함, 남은 날 적은 순) → 날짜 없는 긴급 표현 건 → 보통·여유(D-15 이상, 남은 날 적은 순) → 그 외 일정 미정 건 (동순위는 모두 먼저 받은 메일 순)
   if (chipsOn) {
     const byTime = (a, b) => String(b.receivedAt || '').localeCompare(String(a.receivedAt || ''));
     const dd = (r) => { const t = todayDday(r); return t ? t.n : null; };
     const hot = (r) => dd(r) !== null && dd(r) <= 3;
     items = [...items].sort((a, b) => (hot(b) - hot(a)) || byTime(a, b));
     if (ui.sort === 'urgent') {
-      items = [...items.filter((r) => dd(r) !== null).sort((a, b) => dd(a) - dd(b) || byTime(a, b)), ...items.filter((r) => dd(r) === null).sort((a, b) => byTime(b, a))];
+      const hasUrgent = (r) => ((r.judgement && r.judgement.priority && r.judgement.priority.urgentExpressions) || []).length > 0;
+      const tier = (r) => {
+        const d = dd(r);
+        if (d !== null && d <= 14) return 0;
+        if (d === null && hasUrgent(r)) return 1;
+        if (d !== null) return 2;
+        return 3;
+      };
+      items = [...items].sort((a, b) => (tier(a) - tier(b)) || ((dd(a) ?? 0) - (dd(b) ?? 0)) || byTime(b, a));
     }
   }
   // 신호등 탭: 폴더 제목 옆 세그먼트 탭 (선택된 탭만 흰 바탕으로 떠 보임) + 탭별 개수
@@ -778,6 +793,15 @@ function custText(c) {
   if (old) return `기존 고객 (${c.projectCode || '프로젝트 코드 미등록'})`;
   return c.status === '신규 고객 후보' ? '신규 고객' : c.status; // '확인 필요'는 그대로 (기존/신규를 단정할 수 없음)
 }
+// 영업 자동 알림(분석 직후 영업 담당자에게 자동 발송, salesAlert) 결과. 제형·용기 담당자 전달(notification)과는 다른 메일이다
+function salesAlertRow(r) {
+  const a = r.salesAlert;
+  if (!a || typeof a.delivered !== 'boolean') return '';
+  const txt = a.delivered
+    ? `영업 담당자에게 자동 발송됨${a.deliveredAt ? ` · ${new Date(a.deliveredAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}` : ''}`
+    : `미발송${a.notSentReason ? ` — ${a.notSentReason}` : ''}`;
+  return `<div class="wr${/^발송 실패/.test(a.notSentReason || '') ? ' err' : ''}"><span class="wl">영업 알림</span><span class="wv" title="${esc(a.delivery || '')}">${esc(txt)}</span></div>`;
+}
 function aiCard(r) {
   const e = r.extracted || {}; const j = r.judgement; const k = S.compare && S.compare.rows ? S.compare.rows.find((x) => x.id === r.id) : null;
   const fields = ui.showFields ? `<table class="kv">${FIELDS.map((f) => { const v = e[f]; const req = REQUIRED.includes(f); const kf = k && k.fields[f];
@@ -787,6 +811,7 @@ function aiCard(r) {
     <div class="why">
       <div class="wr judge"><span class="wl">판정</span><span class="wv">${esc(judgeText(j))}</span></div>
       ${r.customer ? `<div class="wr"><span class="wl">고객 구분</span><span class="wv" title="${esc(r.customer.basis)}">${esc(custText(r.customer))}</span></div>` : ''}
+      ${salesAlertRow(r)}
       ${r.analysisMeta && r.analysisMeta.error ? `<div class="wr err"><span class="wl">AI 오류</span><span class="wv">${esc(r.analysisMeta.error)}</span></div>` : ''}
     </div>
     <div style="margin-top:8px"><button class="lnk" id="tglFields">${ui.showFields ? '▲ 추출값 닫기' : '▼ 추출값 열기'}</button></div>${fields}</div>`;
@@ -881,7 +906,10 @@ function replyBox(r, t = 'main') {
 function sentReplyBox(r, t = 'main') {
   const v = t === 'date' ? dateRv(r) : rv(r);
   const s = v && v.sent; if (!s) return '';
-  return composeCard({ state: 'done', label: `📤 <b>고객 회신 발송 완료${t === 'date' ? ' · 희망 일정 확인' : ''}</b><span class="sub">${new Date(v.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · ${s.edited ? '영업 담당자 수정본' : 'AI 초안 그대로'}${s.lang === 'en' ? ' · 영문' : ''}</span>`,
+  const ts = s.delivered === true && s.deliveredAt ? s.deliveredAt : v.sentAt;
+  const icon = s.delivered === false ? '📝' : '📤';
+  const title = s.delivered === true ? '고객 회신 실제 발송' : s.delivered === false ? '고객 회신 승인 완료 · 미발송' : '고객 회신 발송 완료';
+  return composeCard({ state: 'done', label: `${icon} <b>${title}${t === 'date' ? ' · 희망 일정 확인' : ''}</b><span class="sub">${ts ? new Date(ts).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' · ' : ''}${s.edited ? '영업 담당자 수정본' : 'AI 초안 그대로'}${s.lang === 'en' ? ' · 영문' : ''}</span>`,
     to: [s.to], subj: `<b>${esc(s.subject)}</b>`, body: `<div class="txt">${esc(s.body)}</div>`,
     actions: `<span class="nt">${esc(s.delivery || '')}</span>` });
 }
@@ -907,7 +935,14 @@ function approvalBox(r) {
   const who = `<b>${esc(n.to.map((t) => `${t.name}(${t.role})`).join(', '))}</b>${n.cc.length ? ` · 참조 ${esc(n.cc.map((t) => t.name).join(', '))}` : ''}`;
   const to = n.to.map((t) => `${t.name} (${t.role})`); const cc = n.cc.map((t) => t.name);
   if (!pendingApproval(r)) {
-    return `<div class="fwd">✅ ${n.sentAt ? new Date(n.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' ' : ''}${v.edited ? '수정 후' : '승인 후'} ${who}에게 전달했습니다.<span class="sp"></span><button class="lnk" id="goSent">보낸편지함 보기 →</button></div>`;
+    const ts = n.delivered === true && n.deliveredAt ? n.deliveredAt : n.sentAt;
+    const when = ts ? new Date(ts).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' ' : '';
+    const msg = n.delivered === true
+      ? `✅ ${when}${v.edited ? '수정 후' : '승인 후'} ${who}에게 실제 발송했습니다.`
+      : n.delivered === false
+      ? `📝 ${when}${v.edited ? '수정' : '승인'} 완료 · ${who} 메일 미발송${n.notSentReason ? ` (${esc(n.notSentReason)})` : ''}`
+      : `✅ ${when}${v.edited ? '수정 후' : '승인 후'} ${who}에게 전달했습니다.`;
+    return `<div class="fwd">${msg}<span class="sp"></span><button class="lnk" id="goSent">보낸편지함 보기 →</button></div>`;
   }
   // AI가 쓴 전달 메일을 처음부터 펼쳐 두고 그 자리에서 고친다. 고치지 않고 [승인·전달]하면 AI 초안(원래 형식) 그대로 전달
   const f = fwdDraft(r); const subj = ui.edits[`fwd:${r.id}:subj`] ?? f.subject; const body = ui.edits[`fwd:${r.id}`] ?? f.body;
@@ -924,11 +959,12 @@ async function reviewAction(path, payload, okMsg) {
   if (EMBED) {
     const r = S.results.find((x) => x.id === payload.id); const now = new Date().toISOString();
     if (path.endsWith('forward')) {
-      r.notification.sentAt = now; if (payload.body) { r.notification.subject = payload.subject; r.notification.html = `<div style="white-space:pre-wrap;font-family:sans-serif">${esc(payload.body)}</div>`; }
+      r.notification.sentAt = now; r.notification.delivered = false; r.notification.deliveredAt = null; r.notification.notSentReason = '목업 — 실제 발송 없음';
+      if (payload.body) { r.notification.subject = payload.subject; r.notification.html = `<div style="white-space:pre-wrap;font-family:sans-serif">${esc(payload.body)}</div>`; }
       r.review = { ...rv(r), status: '전달 완료', decidedAt: now, edited: !!payload.body };
     } else {
       const isDate = payload.target === 'date'; const d = isDate ? r.dateDraft : r.draft;
-      const done = { ...(isDate ? dateRv(r) : rv(r)), status: '발송 완료', sentAt: now, sent: { to: d.to, subject: payload.subject || d.subject, body: payload.body || (payload.lang === 'en' && d.bodyCustomer ? d.bodyCustomer : d.bodyKo), lang: payload.lang, edited: !!payload.body, delivery: '목업 — 실제 발송 없음' } };
+      const done = { ...(isDate ? dateRv(r) : rv(r)), status: '발송 완료', sentAt: now, sent: { to: d.to, subject: payload.subject || d.subject, body: payload.body || (payload.lang === 'en' && d.bodyCustomer ? d.bodyCustomer : d.bodyKo), lang: payload.lang, edited: !!payload.body, delivered: false, deliveredAt: null, notSentReason: '목업 — 실제 발송 없음', delivery: '목업 — 실제 발송 없음' } };
       r.review = isDate ? { ...rv(r), dateReply: done } : done;
     }
     updated = r;
@@ -940,7 +976,12 @@ async function reviewAction(path, payload, okMsg) {
   }
   ui.fwdEdit = null; ui.fwdPreview = null; ui.replyEdit = null;
   Object.keys(ui.edits).filter((k) => k.startsWith(payload.id + ':') || k.startsWith(`fwd:${payload.id}`)).forEach((k) => delete ui.edits[k]);
-  toast(okMsg);
+  const deliv = path.endsWith('forward')
+    ? updated && updated.notification
+    : updated && ((payload.target === 'date' ? dateRv(updated) : rv(updated)) || {}).sent;
+  toast(deliv && deliv.delivered === false
+    ? `📝 승인 완료 · 미발송${deliv.notSentReason ? ` (${esc(deliv.notSentReason)})` : ''}`
+    : okMsg);
   if (!curFolder().items.some((x) => x.id === ui.sel)) ui.sel = null; // 승인 대기에서 처리한 메일은 목록에서 빠진다
   renderNav(); renderList();
 }
@@ -970,9 +1011,12 @@ function renderReaderInner() {
       <div class="note">1차 정제에서 제외되어 AI 분석·알림 대상이 아닙니다. 사유: <b>${esc(r.cleanse.reason)}</b>${r.note ? `<br>테스트 의도: ${esc(r.note)}` : ''}</div>${originalBlock(r)}`;
   } else if (f.kind === 'notif') {
     const n = r.notification;
+    const nTime = n.delivered === true && n.deliveredAt ? n.deliveredAt : n.sentAt;
+    const nStatus = n.delivered === true ? '실제 발송' : '미발송';
+    const nTitle = n.delivered !== true && n.notSentReason ? ` title="${esc(n.notSentReason)}"` : '';
     html = `<h1>${esc(n.subject)}</h1><div class="hd"><span class="avatar" style="background:linear-gradient(135deg,#3451d1,#19a3a3)">AI</span><div class="who"><b>${esc(n.from)}</b>
       <div class="to">받는 사람: ${n.to.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}${n.cc.length ? ` · 참조: ${n.cc.map((t) => esc(t.name)).join(', ')}` : ''}</div></div>
-      <div class="dt">${new Date(n.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}<br><span style="color:var(--ink3)">발송 시뮬레이션</span></div></div>
+      <div class="dt">${nTime ? new Date(nTime).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : ''}<br><span style="color:var(--ink3)"${nTitle}>${nStatus}</span></div></div>
       <iframe class="mail" id="nFrame" sandbox="allow-same-origin allow-popups"></iframe>`;
   } else if (f.kind === 'draft') {
     html = `<h1>${esc(r.draft.subject)} <span class="tag t-${r.judgement.signal}">임시보관 · ${esc(r.draft.kind)}</span></h1>${replyBox(r)}
@@ -980,9 +1024,12 @@ function renderReaderInner() {
   } else if (f.kind === 'sent') {
     if (rv(r).type === '전달 승인') {
       const n = r.notification;
+      const nTime = n.delivered === true && n.deliveredAt ? n.deliveredAt : n.sentAt;
+      const nStatus = n.delivered === true ? '실제 발송' : '미발송';
+      const nTitle = n.delivered !== true && n.notSentReason ? ` title="${esc(n.notSentReason)}"` : '';
       html = `<h1>${esc(n.subject)} ${rvTag(r)}</h1><div class="hd"><span class="avatar" style="background:#3451d1">김</span><div class="who"><b>김지훈 (영업 담당자)</b> 승인 · ${esc(n.from)}
         <div class="to">받는 사람: ${n.to.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}${n.cc.length ? ` · 참조: ${n.cc.map((t) => esc(t.name)).join(', ')}` : ''}</div></div>
-        <div class="dt">${new Date(n.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}<br><span style="color:var(--ink3)">${rv(r).edited ? '수정 후 전달' : '승인 후 전달'} · 발송 시뮬레이션</span></div></div>
+        <div class="dt">${nTime ? new Date(nTime).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : ''}<br><span style="color:var(--ink3)"${nTitle}>${rv(r).edited ? '수정 후 전달' : '승인 후 전달'} · ${nStatus}</span></div></div>
         <iframe class="mail" id="nFrame" sandbox="allow-same-origin allow-popups"></iframe>${sentReplyBox(r, 'date')}`;
       if (rv(r).status !== '전달 완료') html = `<h1>${esc(dateRv(r).sent.subject)}</h1>${sentReplyBox(r, 'date')}<div style="margin:28px 0 8px;font-size:13px;font-weight:700;color:var(--ink2)">원본 메일</div>${originalBlock(r)}${approvalBox(r)}`;
     } else {
@@ -1042,11 +1089,11 @@ function bindReader(r) {
     on(`#resetDraft${s}`, () => { delete ui.edits[key]; delete ui.edits[skey]; renderReader(); });
     on(`#rpApprove${s}`, () => {
       if (!isEdited()) {
-        if (!confirm(`AI 초안 그대로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${d.subject}\n\n(프로토타입: 실제 메일은 발송되지 않고 보낸편지함에 기록됩니다)`)) return;
+        if (!confirm(`AI 초안 그대로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${d.subject}\n\n(SMTP·허용목록이 설정된 수신자에게 실제 발송되며, 그 외에는 미발송으로 보낸편지함에 기록됩니다)`)) return;
         return reviewAction('/api/review/reply', { id: r.id, lang: ui.draftLang, ...extra }, `📤 ${esc(custTo)}에게 회신을 보냈습니다. (보낸편지함)`);
       }
       if (!ta.value.trim()) return toast('⚠ 본문이 비어 있습니다.', { err: true });
-      if (!confirm(`수정한 내용으로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${sj.value}\n\n(프로토타입: 실제 메일은 발송되지 않고 보낸편지함에 기록됩니다)`)) return;
+      if (!confirm(`수정한 내용으로 고객에게 회신을 보냅니다.\n\n받는 사람: ${custTo}\n제목: ${sj.value}\n\n(SMTP·허용목록이 설정된 수신자에게 실제 발송되며, 그 외에는 미발송으로 보낸편지함에 기록됩니다)`)) return;
       reviewAction('/api/review/reply', { id: r.id, subject: sj.value, body: ta.value, lang: ui.draftLang, ...extra }, `📤 수정본을 ${esc(custTo)}에게 보냈습니다. (보낸편지함)`);
     });
   }
@@ -1172,7 +1219,7 @@ async function sendCompose() {
     }
     ui.compose = null; renderCompose();
     // 실제로 나갔는지 그대로 알린다: 메일 계정(SMTP)이 없거나 받는 주소가 테스트용이면 기록만 남는다(발송 시뮬레이션)
-    const sim = /시뮬레이션|목업/.test(mail.delivery || '');
+    const sim = mail.delivered === false || /시뮬레이션|목업/.test(mail.delivery || '');
     toast(sim ? `📝 보낸편지함에 기록했습니다. 실제 메일은 나가지 않았어요 (${esc(String(mail.delivery).replace(/^발송 시뮬레이션 — /, ''))})` : `📤 메일을 보냈습니다. (보낸편지함)`);
     renderNav(); if (ui.folder === 'sent') renderList();
   } catch (e) {
