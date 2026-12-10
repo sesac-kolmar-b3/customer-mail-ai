@@ -712,13 +712,12 @@ function renderList() {
   if (chipsOn && ui.chip !== '전체') items = items.filter((r) => r.judgement.signal === ui.chip);
   if (f.kind === 'draft') items = [...items].sort((a, b) => a.id.localeCompare(b.id));
   if (f.kind === 'sent') items = [...items].sort((a, b) => String(sentAtOf(b)).localeCompare(String(sentAtOf(a))));
-  // 정렬 (받은편지함·별표·승인 대기): 시간순 = D-3 이내(지난 것 포함) 메일을 맨 위에 모으고, 그 안과 나머지는 각각 받은 시각 최신 순
+  // 정렬 (받은편지함·별표·승인 대기): 시간순 = 받은 시각 최신 순만 (요구일·긴급 여부와 무관)
   // 긴급순 = 긴급(D-14 이내·지난 것 포함, 남은 날 적은 순) → 날짜 없는 긴급 표현 건 → 보통·여유(D-15 이상, 남은 날 적은 순) → 그 외 일정 미정 건 (동순위는 모두 먼저 받은 메일 순)
   if (chipsOn) {
     const byTime = (a, b) => String(b.receivedAt || '').localeCompare(String(a.receivedAt || ''));
     const dd = (r) => { const t = todayDday(r); return t ? t.n : null; };
-    const hot = (r) => dd(r) !== null && dd(r) <= 3;
-    items = [...items].sort((a, b) => (hot(b) - hot(a)) || byTime(a, b));
+    items = [...items].sort(byTime);
     if (ui.sort === 'urgent') {
       const hasUrgent = (r) => ((r.judgement && r.judgement.priority && r.judgement.priority.urgentExpressions) || []).length > 0;
       const tier = (r) => {
@@ -741,7 +740,7 @@ function renderList() {
     ? `<div class="empty"><div class="big">☆</div>별표 표시한 메일이 없습니다.<br>메일 옆의 별을 누르면 여기에 모입니다.</div>`
     : `<div class="empty"><div class="big">🗂</div>이 폴더에 메일이 없습니다.</div>`;
   // 정렬 토글: 현재 정렬 아이콘 + ▾ 버튼, 누르면 시간순·긴급순 메뉴
-  const SORTS = [['time', 'clock', '시간순', '받은 시각 최신 순'], ['urgent', 'alarm', '긴급순', '요구일 D-day 임박 순 · 일정 미정은 아래에 오래된 순']];
+  const SORTS = [['time', 'clock', '시간순', '받은 시각 최신 순 (긴급 메일도 위로 올리지 않음)'], ['urgent', 'alarm', '긴급순', '요구일 D-day 임박 순 · 일정 미정은 아래에 오래된 순']];
   const curSort = SORTS.find((x) => x[0] === ui.sort) || SORTS[0];
   const sortUi = chipsOn && f.items.length ? `<div class="sortbox"><button class="sort-btn" id="sortBtn" aria-haspopup="menu" aria-expanded="${!!ui.sortOpen}" title="정렬: ${curSort[2]}" aria-label="정렬: ${curSort[2]}">${svgI('caret')}</button>
     <div class="sort-menu ${ui.sortOpen ? 'on' : ''}" role="menu" aria-label="정렬">${SORTS.map(([k, ic, lbl, desc]) => `<button role="menuitemradio" aria-checked="${k === curSort[0]}" data-sort="${k}" title="${desc}">${svgI(ic)}<span>${lbl}</span>${k === curSort[0] ? svgI('check') : ''}</button>`).join('')}</div></div>` : '';
