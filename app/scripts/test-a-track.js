@@ -8,6 +8,7 @@
 //  5. K-30: pdf-parse 미설치 vs 깨진 PDF vs DRM/암호 ZIP vs F10 첨부 누락 4종 구분
 //  6. K-25: mail.html 긴급순 정렬(동순위 오래된 순 + F08/F11 여유 건 상위 배치)
 //  7. 후속 보완 4건: mail.html delivered 표시 / 실제 Gmail 계정 잔여 0건 / mailbox.fromImap X-Kolmar-Id 충돌 방지 / 04_parse_ai 오류 첫 줄만 사용
+//  8. 실측 버그 2건: [SENDER_1] 마스킹 부작용(F01·F05) 보정 + 아이디 환각 차단 우회(F08 "이 지 (jh.lee)") 방지 + F03·F06·F09·F15 역회귀 방지
 
 const assert = require('assert');
 const fs = require('fs');
@@ -846,6 +847,163 @@ async function test(name, fn) {
     assert.strictEqual(out[3].json.analysisMeta.error.length, 240);
     assert.ok(out[3].json.analysisMeta.error.endsWith('…'));
     assert.deepStrictEqual(Object.keys(out[0].json.analysisMeta).sort(), ['engine', 'error', 'model', 'usage']);
+  });
+
+  // ── 11. 실측 버그 2건: [SENDER_1] 마스킹 부작용(F01·F05) + 아이디 환각 차단(F08) + 역회귀(F03·F06·F09·F15) ──
+  await test('실측 버그 2건: F01·F05 [SENDER_1] 마스킹 부작용 복원/보정 + F08 아이디 환각 차단 + F03/F06/F09/F15 역회귀 + report.compareAll 일치', async () => {
+    const prep = (id) => {
+      let it = [{ json: { ...byId[id], llm: { enabled: true } } }];
+      it = runNode('01_cleanse.js', it);
+      it = runNode('02_attachment_scan.js', it);
+      return it[0].json;
+    };
+
+    // 0) 03_build_ai_request.js SYSTEM 프롬프트 보강 & F05 영문 다중 단어 마스킹 과치환 없음 확인
+    const f05Built = runNode('03_build_ai_request.js', [], { '첨부 스캔': [{ json: prep('F05') }] })[0].json;
+    const sysPrompt = f05Built.openaiRequest.messages[0].content;
+    assert.ok(sysPrompt.includes('[SENDER_1]') && sysPrompt.includes('실제 발신자(사람) 성명'), 'SYSTEM [SENDER_1] 실제 발신자 성명 규칙 누락');
+    assert.ok(sysPrompt.includes('(담당자명 미기재)') && sysPrompt.includes('[SENDER_1]을 그대로'), 'SYSTEM sender_name [SENDER_1] 그대로 출력 규칙 누락');
+    const f05UserText = f05Built.openaiRequest.messages[1].content[0].text;
+    assert.strictEqual(f05UserText.includes('Emily Carter'), false, 'F05 Emily Carter 마스킹 누락');
+    assert.ok(f05UserText.includes('[SENDER_1]'), 'F05 [SENDER_1] 토큰 누락');
+    assert.ok(f05UserText.includes('Hana Botanics') && f05UserText.includes('cleansing balm'), 'F05 일반 영문 과치환 발생');
+
+    // 1) F01 시나리오: m.from.name="윤지아" + LLM이 "브랜드기획팀 (담당자명 미기재)" 또는 "(누락)" 출력 → "윤지아" 복원
+    const f01Base = prep('F01');
+    const f01DeptOut = runNode('06_judge.js', [{
+      json: { ...f01Base, analysis: { ...fixtureById.F01.analysis, sender_name: '브랜드기획팀 (담당자명 미기재)' } },
+    }])[0].json;
+    assert.strictEqual(f01DeptOut.extracted['발신자명'], '윤지아', `F01 담당자명 미기재 복원 실패: ${f01DeptOut.extracted['발신자명']}`);
+    assert.strictEqual(f01DeptOut.judgement.signal, '초록');
+    assert.ok(f01DeptOut.judgement.checks.some((c) => c.includes('윤지아') && c.includes('복원')), 'F01 복원 checks 기록 누락');
+
+    const f01MissOut = runNode('06_judge.js', [{
+      json: { ...f01Base, analysis: { ...fixtureById.F01.analysis, sender_name: '(누락)' } },
+    }])[0].json;
+    assert.strictEqual(f01MissOut.extracted['발신자명'], '윤지아', `F01 (누락) 복원 실패: ${f01MissOut.extracted['발신자명']}`);
+
+    // 2) F05 시나리오: m.from.name="Emily Carter" + LLM이 "에밀리 (Emily)" / "Emily" / "에밀리 카터 (Emily)" / "에밀리" 출력 → Emily Carter 반영
+    const f05Base = prep('F05');
+    const f05ShortOut = runNode('06_judge.js', [{
+      json: { ...f05Base, analysis: { ...fixtureById.F05.analysis, sender_name: '에밀리 (Emily)' } },
+    }])[0].json;
+    assert.strictEqual(f05ShortOut.extracted['발신자명'], 'Emily Carter', `F05 축약 보정 실패: ${f05ShortOut.extracted['발신자명']}`);
+    assert.strictEqual(f05ShortOut.judgement.signal, '초록');
+    assert.ok(f05ShortOut.judgement.checks.some((c) => c.includes('Emily Carter') && c.includes('보정')), 'F05 보정 checks 기록 누락');
+
+    for (const badName of ['Emily', '에밀리', '에밀리 카터 (Emily)']) {
+      const o = runNode('06_judge.js', [{
+        json: { ...f05Base, analysis: { ...fixtureById.F05.analysis, sender_name: badName } },
+      }])[0].json;
+      assert.ok(o.extracted['발신자명'].includes('Emily Carter'), `F05 "${badName}" → "${o.extracted['발신자명']}"`);
+    }
+
+    // 3) F08 시나리오: m.from.name="jh.lee" + LLM이 "이 지 (jh.lee)" (본문 "베이지" 부분 문자열 충돌!) 등 환각 출력 → "(확인 필요: jh.lee)" 차단
+    const f08Base = prep('F08');
+    const f08HallucOut = runNode('06_judge.js', [{
+      json: { ...f08Base, analysis: { ...fixtureById.F08.analysis, sender_name: '이 지 (jh.lee)' } },
+    }])[0].json;
+    assert.strictEqual(f08HallucOut.extracted['발신자명'], '(확인 필요: jh.lee)', `F08 환각 차단 실패: ${f08HallucOut.extracted['발신자명']}`);
+    assert.strictEqual(f08HallucOut.judgement.signal, '노랑');
+    assert.ok(f08HallucOut.judgement.missing.includes('발신자명'), 'F08 발신자명 누락 판정 필요');
+    assert.ok(f08HallucOut.judgement.checks.some((c) => c.includes('jh.lee') && c.includes('차단')), 'F08 차단 checks 기록 누락');
+
+    for (const halluc of ['이지 (jh.lee)', '이지', '이 지', 'JH Lee (jh.lee)', 'jh.lee', '(누락)']) {
+      const o = runNode('06_judge.js', [{
+        json: { ...f08Base, analysis: { ...fixtureById.F08.analysis, sender_name: halluc } },
+      }])[0].json;
+      assert.strictEqual(o.extracted['발신자명'], '(확인 필요: jh.lee)', `F08 "${halluc}" 차단 실패: ${o.extracted['발신자명']}`);
+    }
+
+    // 반대로 아이디 헤더여도 본문에 실제 사람 이름이 명시되어 있으면 차단하지 않음
+    const f08RealBody = { ...f08Base, body: `${f08Base.body}\n안녕하세요, 이지현입니다.` };
+    const f08RealOut = runNode('06_judge.js', [{
+      json: { ...f08RealBody, analysis: { ...fixtureById.F08.analysis, sender_name: '이지현' } },
+    }])[0].json;
+    assert.strictEqual(f08RealOut.extracted['발신자명'], '이지현', '본문에 실제 이름이 있는 경우 오차단됨');
+
+    // 4) 역회귀 시나리오: F03, F06, F09, F15 (원본 및 부서명 헤더 변형 포함)
+    const f03Out = runNode('06_judge.js', [{ json: { ...prep('F03'), analysis: fixtureById.F03.analysis } }])[0].json;
+    assert.strictEqual(f03Out.extracted['발신자명'], '왕리 (王丽)', `F03 역회귀: ${f03Out.extracted['발신자명']}`);
+    const f03TokenOut = runNode('06_judge.js', [{
+      json: { ...prep('F03'), analysis: { ...fixtureById.F03.analysis, sender_name: '王丽' } },
+    }])[0].json;
+    assert.strictEqual(f03TokenOut.extracted['발신자명'], '王丽');
+
+    const f06Out = runNode('06_judge.js', [{ json: { ...prep('F06'), analysis: fixtureById.F06.analysis } }])[0].json;
+    assert.strictEqual(f06Out.extracted['발신자명'], '루시아 페르난데스 (Lucía Fernández)', `F06 역회귀: ${f06Out.extracted['발신자명']}`);
+
+    const f09Out = runNode('06_judge.js', [{ json: { ...prep('F09'), analysis: fixtureById.F09.analysis } }])[0].json;
+    assert.strictEqual(f09Out.extracted['발신자명'], '베이프리 디자인기획팀 (담당자명 미기재)', `F09 역회귀: ${f09Out.extracted['발신자명']}`);
+    // 헤더 자체가 부서명이어도 부서명 (담당자명 미기재) 유지
+    const f09DeptHdr = {
+      ...prep('F09'),
+      from: { ...byId.F09.from, name: '베이프리 디자인기획팀', raw: '베이프리 디자인기획팀 <dokyung@bayfree.example>' },
+      analysis: fixtureById.F09.analysis,
+    };
+    const f09DeptHdrOut = runNode('06_judge.js', [{ json: f09DeptHdr }])[0].json;
+    assert.strictEqual(f09DeptHdrOut.extracted['발신자명'], '베이프리 디자인기획팀 (담당자명 미기재)', 'F09 부서 헤더 역회귀');
+
+    const f15Out = runNode('06_judge.js', [{ json: { ...prep('F15'), analysis: fixtureById.F15.analysis } }])[0].json;
+    assert.strictEqual(f15Out.extracted['발신자명'], '봄빛코스메틱 상품개발팀 (담당자명 미기재)', `F15 역회귀: ${f15Out.extracted['발신자명']}`);
+    const f15DeptHdr = {
+      ...prep('F15'),
+      from: { ...byId.F15.from, name: '봄빛코스메틱 상품개발팀', raw: '봄빛코스메틱 상품개발팀 <brand.dev@bombit-cos.example>' },
+      analysis: fixtureById.F15.analysis,
+    };
+    const f15DeptHdrOut = runNode('06_judge.js', [{ json: f15DeptHdr }])[0].json;
+    assert.strictEqual(f15DeptHdrOut.extracted['발신자명'], '봄빛코스메틱 상품개발팀 (담당자명 미기재)', 'F15 부서 헤더 역회귀');
+
+    // 5) app/server/report.js compareAll 실제 함수로 정답표 일치 판정 검증
+    // exceljs 미설치 환경에서도 report.js의 실제 compareAll·compareValue 로직을 그대로 실행하도록 parseXlsx 기반 경량 어댑터만 폴백 제공
+    const Module = require('module');
+    const origLoad = Module._load;
+    let hasExcelJs = true;
+    try { require.resolve('exceljs'); } catch { hasExcelJs = false; }
+    if (!hasExcelJs) {
+      Module._load = function (req, ...rest) {
+        if (req === 'exceljs') {
+          return {
+            Workbook: class {
+              constructor() {
+                this.xlsx = {
+                  readFile: async (fp) => { this._parsed = parseXlsx(fp); },
+                };
+              }
+              getWorksheet(name) {
+                const rows = this._parsed.sheets[name] || {};
+                const nums = Object.keys(rows).map(Number).sort((a, b) => a - b);
+                const toRow = (n) => ({ values: [undefined, ...(rows[n] ? rows[n].cells : [])] });
+                return {
+                  getRow: (n) => toRow(n),
+                  eachRow: (cb) => nums.forEach((n) => cb(toRow(n), n)),
+                };
+              }
+            },
+          };
+        }
+        return origLoad.call(this, req, ...rest);
+      };
+    }
+    try {
+      const { compareAll } = require('../server/report');
+      const cmp = await compareAll([f01DeptOut, f05ShortOut, f08HallucOut, f03Out, f06Out, f09Out, f15Out]);
+      const cmpById = Object.fromEntries(cmp.rows.map((r) => [r.id, r]));
+      for (const id of ['F01', 'F05', 'F08', 'F03', 'F06', 'F09', 'F15']) {
+        assert.ok(cmpById[id], `compareAll 결과에 ${id} 없음`);
+        assert.strictEqual(cmpById[id].signalMatch, true, `${id} 신호등 불일치: got=${cmpById[id].signalGot}, exp=${cmpById[id].signalExpected}`);
+        assert.strictEqual(
+          cmpById[id].fields['발신자명'].result,
+          '일치',
+          `${id} 발신자명 compareAll 불일치: got=${JSON.stringify(cmpById[id].fields['발신자명'].got)}, exp=${JSON.stringify(cmpById[id].fields['발신자명'].expected)}`
+        );
+      }
+      // F03 토큰 복원형("王丽")도 compareAll 일치 확인
+      const cmpF03Tok = await compareAll([f03TokenOut]);
+      assert.strictEqual(cmpF03Tok.rows[0].fields['발신자명'].result, '일치', 'F03 원문 표기("王丽") compareAll 불일치');
+    } finally {
+      Module._load = origLoad;
+    }
   });
 
   const failed = results.filter((r) => !r.ok);
