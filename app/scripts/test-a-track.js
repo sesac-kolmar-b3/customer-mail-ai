@@ -9,6 +9,7 @@
 //  6. K-25: mail.html 긴급순 정렬(동순위 오래된 순 + F08/F11 여유 건 상위 배치)
 //  7. 후속 보완 4건: mail.html delivered 표시 / 실제 Gmail 계정 잔여 0건 / mailbox.fromImap X-Kolmar-Id 충돌 방지 / 04_parse_ai 오류 첫 줄만 사용
 //  8. 실측 버그 2건: [SENDER_1] 마스킹 부작용(F01·F05) 보정 + 아이디 환각 차단 우회(F08 "이 지 (jh.lee)") 방지 + F03·F06·F09·F15 역회귀 방지
+//  9. 기존 고객 프로젝트 코드(projectCode) 연동: 3열 테이블 무중단 호환 + 11_customer 추출 우선순위 + mail.html / 08_notify / report.js 표시 일관성
 
 const assert = require('assert');
 const fs = require('fs');
@@ -1001,6 +1002,208 @@ async function test(name, fn) {
       // F03 토큰 복원형("王丽")도 compareAll 일치 확인
       const cmpF03Tok = await compareAll([f03TokenOut]);
       assert.strictEqual(cmpF03Tok.rows[0].fields['발신자명'].result, '일치', 'F03 원문 표기("王丽") compareAll 불일치');
+    } finally {
+      Module._load = origLoad;
+    }
+  });
+
+  // ── 12. 기존 고객 프로젝트 코드(projectCode) 연동 · 3열 무중단 호환 · 화면/알림/xlsx 표시 일관성 ──
+  await test('기존 고객 projectCode 연동(F04·F13·F11 시드 · 직접 열 우선 · 미등록 fallback) + 3열 호환 + mail.html/08_notify/report.js 검증', async () => {
+    // 1) workflow.json 3열(company, domain, note) 운영 무중단 호환 검증
+    const createCustNode = wf.nodes.find((n) => n.name === '고객 테이블 준비');
+    const upsertSeedNode = wf.nodes.find((n) => n.name === '시드 반영');
+    assert.ok(createCustNode && upsertSeedNode, '고객 테이블 준비 / 시드 반영 노드 누락');
+    assert.deepStrictEqual(
+      createCustNode.parameters.columns.column.map((c) => c.name),
+      ['company', 'domain', 'note'],
+      '운영 3열 테이블 호환 깨짐: create 컬럼은 company/domain/note 3열 유지 필요'
+    );
+    assert.deepStrictEqual(
+      Object.keys(upsertSeedNode.parameters.columns.value).sort(),
+      ['company', 'domain', 'note'],
+      '운영 3열 테이블 호환 깨짐: upsert 컬럼은 company/domain/note 3열 유지 필요'
+    );
+
+    // 2) F04·F13(가나다인터내셔널), F11(데일리포레), F01(신규), F06(확인 필요) 실제 파이프라인(01→02→05→06→07→11→08) 검증
+    const pipeIds = ['F04', 'F13', 'F11', 'F01', 'F06'];
+    let items = pipeIds.map((id) => ({ json: { ...byId[id], llm: { enabled: false }, publicBase: 'https://mail.example.test' } }));
+    items = runNode('01_cleanse.js', items);
+    items = runNode('02_attachment_scan.js', items);
+    items = runNode('05_mock_analyze.js', items);
+    items = runNode('06_judge.js', items);
+    const drafted = runNode('07_drafts.js', items);
+
+    // 커스텀 케이스 3종 추가:
+    //  - DIRECT_ONLY: n8n 테이블에 직접 projectCode 열이 있는 행
+    //  - DIRECT_WINS: projectCode 열과 note의 [PRJ-...]가 둘 다 있을 때 projectCode 열 우선
+    //  - NO_CODE: projectCode 열도 note의 [PRJ-...]도 없는 기존 고객 행
+    const customRows = [
+      ...seedCustomers,
+      { company: '커스텀직접열', domain: 'custom-direct.example', note: '운영자가 직접 입력', projectCode: 'PRJ-CUSTOM-01' },
+      { company: '커스텀우선순위', domain: 'custom-prio.example', note: '[PRJ-OLD-999] 이전 메모', projectCode: 'PRJ-CUSTOM-02' },
+      { company: '코드없는기존사', domain: 'nocode-old.example', note: '작년 상담 이력만 있음' },
+    ].map((json) => ({ json }));
+
+    const makeSyntheticDrafted = (id, company, email) => ({
+      json: {
+        ...drafted[0].json,
+        id,
+        from: { name: '담당자', email, raw: `담당자 <${email}>` },
+        extracted: { ...drafted[0].json.extracted, '고객사명': company },
+      },
+    });
+    const allDrafted = [
+      ...drafted,
+      makeSyntheticDrafted('SYN_DIRECT', '커스텀직접열', 'a@custom-direct.example'),
+      makeSyntheticDrafted('SYN_PRIO', '커스텀우선순위', 'b@custom-prio.example'),
+      makeSyntheticDrafted('SYN_NOCODE', '코드없는기존사', 'c@nocode-old.example'),
+    ];
+
+    const custOut = runNode('11_customer.js', [], {
+      '초안 생성': allDrafted,
+      '고객 목록 조회': customRows,
+      '문의 이력 조회': [],
+    });
+    const byResId = Object.fromEntries(custOut.map((x) => [x.json.id, x.json]));
+
+    assert.strictEqual(byResId.F04.customer.status, '기존 고객');
+    assert.strictEqual(byResId.F04.customer.projectCode, 'PRJ-2026-014');
+    assert.strictEqual(byResId.F13.customer.status, '기존 고객');
+    assert.strictEqual(byResId.F13.customer.projectCode, 'PRJ-2026-014');
+    assert.strictEqual(byResId.F11.customer.status, '기존 고객');
+    assert.strictEqual(byResId.F11.customer.projectCode, 'PRJ-2025-089');
+
+    assert.strictEqual(byResId.SYN_DIRECT.customer.status, '기존 고객');
+    assert.strictEqual(byResId.SYN_DIRECT.customer.projectCode, 'PRJ-CUSTOM-01');
+    assert.strictEqual(byResId.SYN_PRIO.customer.status, '기존 고객');
+    assert.strictEqual(byResId.SYN_PRIO.customer.projectCode, 'PRJ-CUSTOM-02', '직접 projectCode 열이 note의 [PRJ-...]보다 우선해야 함');
+
+    assert.strictEqual(byResId.SYN_NOCODE.customer.status, '기존 고객');
+    assert.strictEqual('projectCode' in byResId.SYN_NOCODE.customer, false, '코드 없는 기존 고객은 projectCode 생략 필요');
+    assert.strictEqual(byResId.F01.customer.status, '신규 고객 후보');
+    assert.strictEqual('projectCode' in byResId.F01.customer, false);
+    assert.strictEqual(byResId.F06.customer.status, '확인 필요');
+    assert.strictEqual('projectCode' in byResId.F06.customer, false);
+
+    // 3) mail.html custText 실제 함수 추출·검증
+    const htmlSrc = fs.readFileSync(MAIL_HTML_PATH, 'utf8');
+    const custTextSrc = htmlSrc.match(/function custText\(c\) \{[\s\S]*?\n\}/);
+    assert.ok(custTextSrc, 'mail.html custText 추출 실패');
+    const custText = new Function(`${custTextSrc[0]}; return custText;`)();
+    assert.strictEqual(custText(byResId.F04.customer), '기존 고객 (PRJ-2026-014)');
+    assert.strictEqual(custText(byResId.F13.customer), '기존 고객 (PRJ-2026-014)');
+    assert.strictEqual(custText(byResId.F11.customer), '기존 고객 (PRJ-2025-089)');
+    assert.strictEqual(custText(byResId.SYN_DIRECT.customer), '기존 고객 (PRJ-CUSTOM-01)');
+    assert.strictEqual(custText(byResId.SYN_NOCODE.customer), '기존 고객 (프로젝트 코드 미등록)');
+    assert.strictEqual(custText(byResId.F01.customer), '신규 고객');
+    assert.strictEqual(custText(byResId.F06.customer), '확인 필요');
+
+    // 4) 08_notify.js 알림 HTML (notification + salesAlert) 프로젝트 코드 배지 검증
+    const notified = runNode('08_notify.js', custOut);
+    const notifById = Object.fromEntries(notified.map((x) => [x.json.id, x.json]));
+    for (const [id, expectedBadge] of [
+      ['F04', '👤 기존 고객 (PRJ-2026-014)</span>'],
+      ['F13', '👤 기존 고객 (PRJ-2026-014)</span>'],
+      ['F11', '👤 기존 고객 (PRJ-2025-089)</span>'],
+      ['SYN_DIRECT', '👤 기존 고객 (PRJ-CUSTOM-01)</span>'],
+      ['SYN_NOCODE', '👤 기존 고객</span>'],
+      ['F01', '👤 신규 고객 후보</span>'],
+    ]) {
+      assert.ok(notifById[id].notification.html.includes(expectedBadge), `${id} notification.html 배지 불일치: ${expectedBadge}`);
+      assert.ok(notifById[id].salesAlert.html.includes(expectedBadge), `${id} salesAlert.html 배지 불일치: ${expectedBadge}`);
+    }
+
+    // 5) report.js buildWorkbook xlsx '결과' 시트 '고객 구분' 열 검증 (exceljs 미설치 환경 호환)
+    const Module = require('module');
+    const origLoad = Module._load;
+    let hasExcelJs = true;
+    try { require.resolve('exceljs'); } catch { hasExcelJs = false; }
+    if (!hasExcelJs) {
+      Module._load = function (req, ...rest) {
+        if (req === 'exceljs') {
+          const makeRow = (values, keyIndex) => {
+            const cells = new Map();
+            const getCell = (k) => {
+              const idx = typeof k === 'number' ? k : (keyIndex.get(k) || 0);
+              if (!cells.has(idx)) cells.set(idx, { value: values[idx] });
+              return cells.get(idx);
+            };
+            return {
+              values,
+              getCell,
+              eachCell: (cb) => { for (let i = 1; i < values.length; i++) cb(getCell(i), i); },
+            };
+          };
+          const makeSheet = () => {
+            const rows = [];
+            let keyIndex = new Map();
+            return {
+              _cols: [],
+              get columnCount() { return this._cols.length || (rows[0] ? rows[0].values.length - 1 : 0); },
+              set columns(cols) {
+                this._cols = cols;
+                keyIndex = new Map(cols.map((c, i) => [c.key, i + 1]));
+                rows[0] = makeRow([undefined, ...cols.map((c) => c.header)], keyIndex);
+              },
+              addRow(data) {
+                const vals = Array.isArray(data)
+                  ? [undefined, ...data]
+                  : [undefined, ...this._cols.map((c) => data[c.key])];
+                const r = makeRow(vals, keyIndex);
+                rows.push(r);
+                return r;
+              },
+              getRow: (n) => rows[n - 1] || makeRow([undefined], keyIndex),
+              getCell: () => ({}),
+              getColumn: () => ({}),
+              eachRow: (cb) => rows.forEach((r, i) => cb(r, i + 1)),
+            };
+          };
+          return {
+            Workbook: class {
+              constructor() {
+                this._sheets = new Map();
+                this.xlsx = {
+                  readFile: async (fp) => { this._parsed = parseXlsx(fp); },
+                };
+              }
+              addWorksheet(name) {
+                const ws = makeSheet();
+                this._sheets.set(name, ws);
+                return ws;
+              }
+              getWorksheet(name) {
+                if (this._sheets.has(name)) return this._sheets.get(name);
+                const rows = (this._parsed && this._parsed.sheets[name]) || {};
+                const nums = Object.keys(rows).map(Number).sort((a, b) => a - b);
+                const toRow = (n) => ({ values: [undefined, ...(rows[n] ? rows[n].cells : [])] });
+                return { getRow: (n) => toRow(n), eachRow: (cb) => nums.forEach((n) => cb(toRow(n), n)) };
+              }
+            },
+          };
+        }
+        return origLoad.call(this, req, ...rest);
+      };
+    }
+    try {
+      const { buildWorkbook } = require('../server/report');
+      const { wb } = await buildWorkbook({ run: {}, results: notified.map((x) => x.json) });
+      const resSheet = wb.getWorksheet('결과');
+      const headers = resSheet.getRow(1).values;
+      const idCol = headers.indexOf('ID');
+      const custCol = headers.indexOf('고객 구분');
+      assert.ok(idCol > 0 && custCol > 0, 'xlsx 결과 시트 ID/고객 구분 열 누락');
+      const custCellById = {};
+      resSheet.eachRow((row, n) => {
+        if (n > 1) custCellById[row.getCell(idCol).value] = row.getCell(custCol).value;
+      });
+      assert.strictEqual(custCellById.F04, '기존 고객 (PRJ-2026-014)');
+      assert.strictEqual(custCellById.F13, '기존 고객 (PRJ-2026-014)');
+      assert.strictEqual(custCellById.F11, '기존 고객 (PRJ-2025-089)');
+      assert.strictEqual(custCellById.SYN_DIRECT, '기존 고객 (PRJ-CUSTOM-01)');
+      assert.strictEqual(custCellById.SYN_NOCODE, '기존 고객');
+      assert.strictEqual(custCellById.F01, '신규 고객 후보');
+      assert.strictEqual(custCellById.F06, '확인 필요');
     } finally {
       Module._load = origLoad;
     }

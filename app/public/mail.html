@@ -787,7 +787,7 @@ function judgeText(j) {
   return (j.reasons || []).map((t) => (t === '필수값 모두 확인, 첨부 이상 없음' ? '필수항목 모두 충족 · 첨부파일 이상 없음' : String(t).replace(/^필수값/, '필수항목'))).join(' / ');
 }
 // 고객 구분: '기존 고객 (프로젝트 코드)' 또는 '신규 고객'. 판정 근거는 마우스를 올리면 보인다
-// 프로젝트 코드는 고객 목록(n8n Data Table)에 projectCode 값이 있을 때 표시 — 아직 없으면 '미등록'
+// 프로젝트 코드는 11_customer.js가 고객 목록의 projectCode 열 또는 note의 [PRJ-...] 태그에서 추출해 채운다 (없으면 '프로젝트 코드 미등록')
 function custText(c) {
   const old = ['기존 고객', '재문의'].includes(c.status);
   if (old) return `기존 고객 (${c.projectCode || '프로젝트 코드 미등록'})`;
