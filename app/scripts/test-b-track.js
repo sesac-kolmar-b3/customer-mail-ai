@@ -131,5 +131,52 @@ assert.deepStrictEqual([ok.delivered, ok.deliveredAt, ok.notSentReason], [true, 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
+  // ⑩ POST /api/run reset: 보조 서버를 임시 폴더 복사본으로 띄워(실제 output·.env를 건드리지 않음) 가짜 n8n 웹훅으로 실행한다
+  //    reset 없음 → IMAP 결과·처리 중 기록·직접 쓴 메일·첨부 유지 / reset: true → 모두 지우고 오류 기록만 남김
+  {
+    const http = require('http'); const os = require('os'); const { spawn } = require('child_process');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kolma-reset-'));
+    fs.mkdirSync(path.join(tmp, 'server')); fs.mkdirSync(path.join(tmp, 'output', 'inbox-attachments'), { recursive: true });
+    for (const f of fs.readdirSync(path.join(__dirname, '..', 'server'))) fs.copyFileSync(path.join(__dirname, '..', 'server', f), path.join(tmp, 'server', f));
+    const stateFile = path.join(tmp, 'output', 'results.json');
+    const attFile = path.join(tmp, 'output', 'inbox-attachments', 'M1_abc_1.txt');
+    fs.writeFileSync(attFile, 'ATT');
+    fs.writeFileSync(stateFile, JSON.stringify({ run: { status: 'done' }, stars: { S01: ['M1'] }, errors: [{ kind: '시험 오류' }], composed: [{ id: 'Mc', composed: true }],
+      pending: { M2: { id: 'M2', ingestedAt: new Date().toISOString() } },
+      results: [{ id: 'F01', subject: '테스트' }, { id: 'M1', source: 'imap', attachments: [{ storedFile: 'M1_abc_1.txt' }] }] }));
+    const hooks = [];
+    const n8n = http.createServer((q, r) => { let b = ''; q.on('data', (d) => (b += d)).on('end', () => { hooks.push(JSON.parse(b || '{}')); r.end('{}'); }); }).listen(0);
+    await new Promise((ok) => n8n.once('listening', ok));
+    const port = await new Promise((ok) => { const s = http.createServer().listen(0, () => { const p = s.address().port; s.close(() => ok(p)); }); });
+    const child = spawn(process.execPath, [path.join(tmp, 'server', 'server.js')], { stdio: 'ignore',
+      env: { ...process.env, HELPER_PORT: String(port), N8N_URL: `http://127.0.0.1:${n8n.address().port}`, HELPER_AUTH: '', N8N_READY_GATE: '', SMTP_USER: '', SMTP_PASS: '' } });
+    const call = (method, url, body) => fetch(`http://127.0.0.1:${port}${url}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    const saved = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    try {
+      for (let i = 0; i < 50; i++) { if (await call('GET', '/api/state').then((r) => r.ok, () => false)) break; await new Promise((ok) => setTimeout(ok, 100)); }
+      for (const body of [{ noise: true }, { reset: 'true' }]) {
+        assert.strictEqual((await call('POST', '/api/run', body)).status, 200);
+        const st = saved();
+        assert.deepStrictEqual(st.results.map((r) => r.id), ['M1'], `reset 없음(${JSON.stringify(body)}): IMAP 결과만 남는다`);
+        assert.deepStrictEqual([Object.keys(st.pending), st.composed.length, st.errors.length, fs.existsSync(attFile)], [['M2'], 1, 1, true], '처리 중 기록·직접 쓴 메일·오류·첨부 유지');
+        assert.strictEqual(st.stars, undefined, '별표는 지금처럼 새 실행 때 비워진다');
+      }
+      assert.deepStrictEqual(hooks[0], { noise: true }, 'n8n 웹훅 호출은 그대로');
+      assert.strictEqual((await call('POST', '/api/star', { staff: 'S01', id: 'M1', on: true })).status, 200);
+      assert.deepStrictEqual(saved().stars, { S01: ['M1'] });
+      assert.strictEqual((await call('POST', '/api/run', { reset: true })).status, 200);
+      const st = saved();
+      assert.deepStrictEqual([st.results, st.pending, st.composed, st.stars], [[], {}, [], undefined], 'reset: IMAP 결과·처리 중 기록·직접 쓴 메일·별표를 모두 비운다');
+      assert.deepStrictEqual(st.errors, [{ kind: '시험 오류' }], 'reset: 오류 기록은 남긴다');
+      assert.ok(!fs.existsSync(attFile), 'reset: 저장 첨부 파일을 지운다');
+      assert.strictEqual(st.run.status, 'requested');
+      assert.strictEqual(hooks.length, 3, 'reset도 같은 테스트 세트 실행(n8n 웹훅)을 요청한다');
+      assert.strictEqual((await (await call('GET', '/api/state')).json()).results.length, 0);
+    } finally {
+      child.kill(); n8n.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+
   console.log('test-b-track: 모든 확인 통과');
 })().catch((e) => { console.error(e); process.exit(1); });

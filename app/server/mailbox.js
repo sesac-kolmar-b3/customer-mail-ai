@@ -383,4 +383,4 @@ function attachmentPath(storedFile) {
   return null;
 }
 
-module.exports = { loadInbox, attachmentPath, readAttachment, fromImap, dateRawFrom, parseAddress, docxToText, xlsxToText, pptxToText, hwpxToText, MIME, DATASET_DIR };
+module.exports = { loadInbox, attachmentPath, readAttachment, fromImap, dateRawFrom, parseAddress, docxToText, xlsxToText, pptxToText, hwpxToText, MIME, DATASET_DIR, INBOX_ATT_DIR };

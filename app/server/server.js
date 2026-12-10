@@ -114,8 +114,9 @@ if (fs.existsSync(STATE_FILE)) {
 const listeners = new Set();
 const notify = () => { for (const res of listeners) res.write('event: state\ndata: {}\n\n'); };
 const save = () => { fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf8'); notify(); };
-// 새 분석 실행(대시보드·수동)은 결과를 비우되, 실제 메일함(IMAP)으로 받은 결과·처리 중 기록·오류 기록·직접 쓴 메일은 남긴다
-const freshState = (run) => ({ run, results: state.results.filter((r) => r.source === 'imap'), composed: state.composed || [], pending: state.pending || {}, errors: state.errors || [] });
+// 새 분석 실행(대시보드·수동)은 결과를 비우되, 실제 메일함(IMAP)으로 받은 결과·처리 중 기록·오류 기록·직접 쓴 메일은 남긴다 (별표는 남기지 않음)
+// reset: 웹 메일함을 완전히 비운다 — IMAP 결과·처리 중 기록·직접 쓴 메일도 지운다. 오류 기록(운영 감사용)만 남긴다
+const freshState = (run, reset = false) => ({ run, results: reset ? [] : state.results.filter((r) => r.source === 'imap'), composed: reset ? [] : state.composed || [], pending: reset ? {} : state.pending || {}, errors: state.errors || [] });
 
 function send(res, code, body, type = 'application/json; charset=utf-8') {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -229,7 +230,10 @@ const routes = {
     if (!(await waitReady(90000))) return send(res, 503, { error: 'n8n이 아직 워크플로우를 불러오는 중입니다. 잠시 후 다시 실행하세요.' });
     // set: 'dataset'(기본) | 'holdout'(과적합 검증용 test_holdout/) — n8n이 /api/inbox/fetch로 메일을 가져갈 때 쓴다
     inboxSet = body.set === 'holdout' ? 'holdout' : 'dataset';
-    state = freshState({ status: 'requested', requestedAt: new Date().toISOString(), noise: !!body.noise, set: inboxSet, trigger: 'dashboard' });
+    // reset: true(정확히 불리언)일 때만 메일함 전체 초기화. IMAP 첨부는 모두 지워지는 결과·처리 중 기록의 것이라 폴더째 지운다
+    const reset = body.reset === true;
+    if (reset) fs.rmSync(mailbox.INBOX_ATT_DIR, { recursive: true, force: true });
+    state = freshState({ status: 'requested', requestedAt: new Date().toISOString(), noise: !!body.noise, set: inboxSet, trigger: 'dashboard' }, reset);
     save();
     try {
       // n8n 시작 직후에는 워크플로우 활성화가 끝나기 전까지 웹훅이 404를 낼 수 있어 잠시 재시도한다
