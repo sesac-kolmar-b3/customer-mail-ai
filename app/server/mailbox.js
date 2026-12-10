@@ -1,5 +1,6 @@
 // 메일함 시뮬레이터: dataset의 Word(docx) 메일을 수신 메일 JSON으로 변환한다.
 // (운영 환경에서는 IMAP/Gmail이 이 역할을 한다. 분류·판정은 하지 않고 '있는 그대로' 전달만 한다.)
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const zip = require('./zip');
@@ -128,7 +129,17 @@ function hwpxToText(buf) {
 }
 
 async function pdfToText(buf) {
-  const pdf = require('pdf-parse/lib/pdf-parse.js');
+  let pdf;
+  try {
+    pdf = require('pdf-parse/lib/pdf-parse.js');
+  } catch (err) {
+    if (err && err.code === 'MODULE_NOT_FOUND') {
+      const e = new Error('PDF 텍스트 추출 모듈(pdf-parse) 미설치 — 서버 환경 점검 필요');
+      e.isSystemError = true;
+      throw e;
+    }
+    throw err;
+  }
   const d = await pdf(buf);
   return d.text.trim();
 }
@@ -147,6 +158,7 @@ async function readAttachment(filePath, originalName) {
     headAscii: buf.slice(0, 64).toString('latin1').replace(/[^\x20-\x7e]/g, '.'),
     text: null,
     extractError: null,
+    systemError: null,
     base64: null,
     zipEntries: null,
   };
@@ -165,7 +177,8 @@ async function readAttachment(filePath, originalName) {
       if (readable.length) att.text = readable.map((e) => zip.readEntry(buf, e).toString('utf8')).join('\n');
     } else if (/^(txt|csv|md)$/.test(ext)) att.text = buf.toString('utf8');
   } catch (err) {
-    att.extractError = String(err && err.message ? err.message : err);
+    if (err && err.isSystemError) att.systemError = String(err.message || err);
+    else att.extractError = String(err && err.message ? err.message : err);
   }
   if (att.text && att.text.length > 12000) att.text = att.text.slice(0, 12000) + '\n...(이하 생략)';
   return att;
@@ -193,8 +206,9 @@ function parseAddress(raw) {
 }
 
 // 고객 메일은 별도 접수함 없이 영업 담당자 메일함으로 바로 들어온다.
-// 테스트 메일(docx) 헤더의 받는 사람(공용 접수 주소)은 원본 데이터라 고치지 않고, 메일함에 넣을 때 영업 담당자 주소로 바꾼다.
-const SALES_INBOX = '김지훈 <kolmartest578@gmail.com>';
+// 테스트 메일(docx) 헤더의 받는 사람(공용 접수 주소)은 원본 데이터라 고치지 않고, 메일함에 넣을 때 영업 담당자 가상 주소로 바꾼다.
+// 실제 수신·발송 주소는 서버 .env(SALES_STAFF_EMAIL / SMTP_USER)에서 읽는다.
+const SALES_INBOX = '김지훈 <jihoon.kim@kolmar-test.example>';
 
 async function loadDatasetMail(id) {
   const docx = path.join(DATASET_DIR, `${id}.docx`);
@@ -259,6 +273,45 @@ async function loadInbox({ noise = false, set = 'dataset' } = {}) {
 // n8n Email Trigger(IMAP)가 받은 메일(mailparser 결과 + 첨부 base64)을 위와 같은 수신 메일 JSON으로 바꾼다.
 // 첨부는 output/inbox-attachments 에 저장한 뒤 같은 readAttachment로 읽어 판정 규칙을 그대로 쓴다.
 const INBOX_ATT_DIR = path.join(ROOT, 'output', 'inbox-attachments');
+const STATE_FILE = path.join(ROOT, 'output', 'results.json');
+// 프로세스 수명 동안 X-Kolmar-Id별 최초 소유자(messageId 또는 메시지 고유 키)를 기억해
+// 서로 다른 메일이 같은 X-Kolmar-Id를 달고 와도 id·첨부 파일이 덮어써지지 않게 막는다.
+const imapTagOwners = new Map();
+function loadSavedTagOwners(stateFile) {
+  const owners = new Map();
+  if (!stateFile || !fs.existsSync(stateFile)) return owners;
+  try {
+    const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    for (const r of saved.results || []) {
+      if (r && r.id && r.messageId && !owners.has(r.id)) owners.set(r.id, String(r.messageId).trim());
+    }
+    for (const p of Object.values(saved.pending || {})) {
+      if (p && p.id && p.messageId && !owners.has(p.id)) owners.set(p.id, String(p.messageId).trim());
+    }
+  } catch { /* 손상·부분 쓰기 상태는 무시하고 메모리 맵으로 처리 */ }
+  return owners;
+}
+function resolveImapId(baseTag, msgKey, msgHash, { stateFile = STATE_FILE, tagOwners = imapTagOwners, existing = null } = {}) {
+  if (!baseTag) return `M${msgHash.slice(0, 7)}`;
+  const saved = loadSavedTagOwners(stateFile);
+  if (Array.isArray(existing)) {
+    for (const r of existing) {
+      if (r && r.id && r.messageId && !saved.has(r.id)) saved.set(r.id, String(r.messageId).trim());
+    }
+  }
+  const ownerOf = (cand) => saved.get(cand) || tagOwners.get(cand) || '';
+  const candidates = [baseTag, `${baseTag}-${msgHash.slice(0, 4)}`, `${baseTag}-${msgHash}`];
+  for (const cand of candidates) {
+    const prev = ownerOf(cand);
+    if (!prev || prev === msgKey) {
+      tagOwners.set(cand, msgKey);
+      return cand;
+    }
+  }
+  const fallback = `${baseTag}-${msgHash}-${Date.now().toString(36).toUpperCase()}`;
+  tagOwners.set(fallback, msgKey);
+  return fallback;
+}
 // 헤더 원문 줄은 한글 등 비ASCII가 RFC 2047로 인코딩돼 있다 ("=?UTF-8?B?...?=" / "=?UTF-8?Q?...?=") → 해독
 const decodeWords = (s) => String(s).replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=\s*/g, (all, cs, enc, txt) => {
   try {
@@ -282,20 +335,28 @@ function dateRawFrom(dateLine, fallback) {
   const tz = `UTC${mins < 0 ? '-' : '+'}${p(Math.floor(Math.abs(mins) / 60))}:${p(Math.abs(mins) % 60)}`;
   return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())} (${day}) ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}${tz === 'UTC+09:00' ? '' : ` (${tz})`}`;
 }
-async function fromImap(b) {
+async function fromImap(b, opts = {}) {
   const headers = b.headers || {};
-  const messageId = String(b.messageId || headerValue(headers, 'message-id') || '');
-  // 테스트 메일은 seed-inbox.js가 X-Kolmar-Id(F03 등)를 넣어 정답 비교를 유지한다. 일반 메일은 Message-ID 해시
-  // X-Kolmar-Id는 외부 메일 헤더라 그대로 믿지 않는다 (파일 이름에 쓰이므로 영문·숫자 형식만 허용)
+  const messageId = String(b.messageId || headerValue(headers, 'message-id') || '').trim();
+  const attSeed = (b.attachments || []).map((a) => `${a.filename || ''}:${(a.base64 || '').length}:${(a.base64 || '').slice(0, 32)}`).join(',');
+  const fallbackSeed = `${b.date || ''}\n${b.from || ''}\n${b.subject || ''}\n${String(b.text || '').slice(0, 200)}\n${attSeed}`;
+  const msgKey = messageId || `no-mid:${crypto.createHash('sha1').update(fallbackSeed).digest('hex')}`;
+  const msgHash = crypto.createHash('sha1').update(msgKey).digest('hex').slice(0, 8).toUpperCase();
+  // 테스트 메일은 seed-inbox.js가 X-Kolmar-Id(F03 등)를 넣어 정답 비교를 유지한다. 일반 메일은 Message-ID 해시.
+  // X-Kolmar-Id는 외부 메일 헤더라 그대로 믿지 않는다: 영문·숫자 형식만 허용하고,
+  // 다른 messageId가 이미 같은 X-Kolmar-Id를 점유한 경우 해시 접미사를 붙여 id 충돌을 막는다.
   const tagged = headerValue(headers, 'x-kolmar-id');
-  const id = (/^[A-Za-z]{1,3}\d{1,4}$/.test(tagged) ? tagged : '')
-    || `M${require('crypto').createHash('sha1').update(messageId || `${b.date}${b.subject}`).digest('hex').slice(0, 7).toUpperCase()}`;
-  fs.mkdirSync(INBOX_ATT_DIR, { recursive: true });
+  const baseTag = /^[A-Za-z]{1,3}\d{1,4}$/.test(tagged) ? tagged : '';
+  const id = resolveImapId(baseTag, msgKey, msgHash, opts);
+  const attDir = opts.attDir || INBOX_ATT_DIR;
+  fs.mkdirSync(attDir, { recursive: true });
   const attachments = [];
   for (const [i, a] of (b.attachments || []).entries()) {
     const name = a.filename || `attachment_${i + 1}`;
-    const ext = path.extname(name).toLowerCase();
-    const stored = path.join(INBOX_ATT_DIR, `${id}_${i + 1}${ext}`); // 저장 이름은 ASCII로 (원래 이름은 name으로 보존)
+    const rawExt = path.extname(name).toLowerCase();
+    const ext = /^\.[a-z0-9]{1,10}$/.test(rawExt) ? rawExt : '';
+    // 첨부 저장 파일명에 messageId 해시(msgHash)를 포함해, 같은 X-Kolmar-Id가 재사용되어도 기존 첨부가 덮어써지지 않게 한다.
+    const stored = path.join(attDir, `${id}_${msgHash}_${i + 1}${ext}`);
     fs.writeFileSync(stored, Buffer.from(a.base64 || '', 'base64'));
     attachments.push(await readAttachment(stored, name));
   }

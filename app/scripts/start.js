@@ -59,7 +59,8 @@ let lastSeen = '';
       if (r.ok) {
         const { build } = await r.json();
         if (build === BUILD) {
-          await fetch(`${HELPER}/api/n8n-ready`, { method: 'POST' });
+          const { webhookSecret, SECRET_HEADER } = require('../server/mail-policy');
+          await fetch(`${HELPER}/api/n8n-ready`, { method: 'POST', headers: { [SECRET_HEADER]: webhookSecret() } });
           console.log(`${stamp()} [start] ✅ n8n이 최신 워크플로우(빌드 ${BUILD})로 준비됐습니다 — 메일함에서 분석을 실행하세요.`);
           return;
         }

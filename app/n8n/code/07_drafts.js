@@ -7,7 +7,8 @@
 // 고객 회신 초안은 영업 담당자가 승인·수정 후 발송한다.
 // 모드: Run Once for All Items
 
-const SALES = { name: '김지훈', nameEn: 'Jihoon Kim', team: '영업팀', email: 'kolmartest578@gmail.com' };
+// 코드에는 가상 주소만 둔다. 실제 발송·회신 주소는 서버 .env(SALES_STAFF_EMAIL / SMTP_USER) 설정을 따른다.
+const SALES = { name: '김지훈', nameEn: 'Jihoon Kim', team: '영업팀', email: 'jihoon.kim@kolmar-test.example' };
 // 고객에게 물어볼 항목. null = 묻지 않음
 //  - 이메일 제목: 제목이 없어도 본문으로 문의 요지를 알 수 있으므로 묻지 않는다
 //  - 발신자명: 성함만 묻는다 (연락처는 묻지 않음)
@@ -31,10 +32,14 @@ const ok = (v) => v && !/^\(/.test(v);
 const list = (xs) => (xs.length === 1 ? `- ${xs[0]}` : xs.map((x, i) => `${i + 1}. ${x}`).join('\n'));
 
 function greetingKo(e) {
-  const c = ok(e['고객사명']) ? e['고객사명'] + ' ' : '';
-  const v = e['발신자명'] || '';
+  const comp = ok(e['고객사명']) ? String(e['고객사명']).trim() : '';
+  const compBase = comp.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const v = String(e['발신자명'] || '').trim();
   // 부서 명의 메일 ("디자인기획팀 (담당자명 미기재)") → "디자인기획팀 담당자님"
+  // 발신자명이 이미 회사명으로 시작하면(예: "베이프리 디자인기획팀") 회사명을 중복 붙이지 않는다
   const n = !ok(v) ? '담당자님' : /담당자명 미기재/.test(v) ? v.replace(/\s*\(.*\)$/, '') + ' 담당자님' : v + '님';
+  const dup = comp && ok(v) && (v.startsWith(comp) || (compBase.length >= 2 && v.startsWith(compBase)));
+  const c = comp && !dup ? comp + ' ' : '';
   return `안녕하세요, ${c}${n}.`;
 }
 function greetingEn(e) { const v = e['발신자명'] || ''; return ok(v) && !/미기재/.test(v) ? `Dear ${v.replace(/\s*\(.*\)$/, '')},` : 'Dear Sir or Madam,'; }
@@ -81,15 +86,24 @@ return $input.all().map((it) => {
       const v = e[k] || '';
       if (k === '제품 분류') {
         const amb = v.match(/^\(모호:\s*(.+)\)$/);
-        if (amb) { ko = `제품 품목 (${amb[1]} 중 진행하실 품목)`; en = `Product category (which of ${amb[1]} you will proceed with)`; }
-        // 고객이 품목·내용물을 아직 정하지 않았다고 밝힌 경우(미정·논의 중·고민 중 등) 묻지 않는다
-        if (/미정/.test(v) || j.productUndecided) ko = null;
+        if (amb) {
+          ko = `제품 품목 (${amb[1]} 중 진행하실 품목)`;
+          en = `Product category (which of ${amb[1]} you will proceed with)`;
+        } else if (/미정/.test(v) || j.productUndecided) {
+          // 구체 후보 없이 아예 내용물 미정인 경우(예: "(누락: 내용물 미정)")만 묻지 않는다
+          ko = null;
+        }
       }
       if (ko) { asksKo.push(ko); asksEn.push(en || ko); }
     });
     if (j.attachmentMissing) {
       asksKo.push('본문에서 언급하신 첨부파일 (메일에 첨부되지 않은 상태로 수신되었습니다)');
       asksEn.push('The attachment mentioned in your email (it was not included when we received it)');
+    }
+    if ((j.conflicts || []).length) {
+      const detail = j.conflicts.join('; ');
+      asksKo.push(`본문과 첨부파일의 내용이 서로 다른 항목 확인 (${detail})`);
+      asksEn.push(`Clarification on conflicting details between the email body and attachment (${detail})`);
     }
   }
   const toStaff = e && (j.signal === '초록' || (j.signal === '노랑' && !asksKo.length));

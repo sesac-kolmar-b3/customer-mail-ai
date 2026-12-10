@@ -65,6 +65,19 @@ function groundNumbers(text) {
   (String(text).match(/(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|가지|종|번|차|병|박스|세트)/g) || []).forEach((x) => set.add(String(KO_NUM[x.replace(/\s*\S+$/, '').trim()] || KO_NUM[x.slice(0, 1)])));
   // 유럽식 천 단위 점(독일어 20.000 = 20,000)도 근거로 인정 — 요약에서는 한국식 쉼표로 바꿔 쓰므로
   (String(text).match(/\d{1,3}(?:\.\d{3})+(?![\d.])/g) || []).forEach((x) => set.add(String(+x.replace(/\./g, ''))));
+  // 점 표기 날짜(2026.11.27, 2026. 11. 27 등)는 소수(2026.11)로만 잡히므로 연·월·일 숫자를 각각 근거 집합에 추가
+  for (const dm of String(text).matchAll(/(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\.?/g)) {
+    const mo = +dm[2]; const dy = +dm[3];
+    if (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) {
+      set.add(String(+dm[1])); set.add(String(mo)); set.add(String(dy));
+    }
+  }
+  for (const dm of String(text).matchAll(/(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{4})/g)) {
+    const dy = +dm[1]; const mo = +dm[2];
+    if (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) {
+      set.add(String(dy)); set.add(String(mo)); set.add(String(+dm[3]));
+    }
+  }
   (noComma(text).match(/\d+(?:\.\d+)?\s*[천만]/g) || []).forEach((x) => { const n = parseFloat(x); set.add(String(n * (/천/.test(x) ? 1000 : 10000))); });
   return set;
 }
@@ -88,6 +101,19 @@ function dropUngrounded(text, nums, removed) {
 }
 // 자외선 차단 지수 같은 수치 사양은 요약에서 빠지면 안 된다
 const SPEC_RE = /SPF\s*\d+\s*\+?|PA\s*\+{1,4}/gi;
+// 제품 분류 허용 대분류 8종 및 알려진 동의어 정규화 (CA-060)
+const ALLOWED_MAJOR_CATEGORIES = new Set([
+  '스킨케어', '선케어', '클렌징', '바디', '헤어',
+  '립 메이크업', '베이스 메이크업', '아이 메이크업',
+]);
+const MAJOR_CATEGORY_SYNONYMS = {
+  '기초': '스킨케어',
+  '기초화장품': '스킨케어',
+  '기초케어': '스킨케어',
+  '바디케어': '바디',
+  '헤어케어': '헤어',
+};
+const SUMMARY_DATE_RE = /\d{4}\s*[-./년]\s*\d{1,2}\s*[-./월]\s*\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*월\s*(?:첫째\s*주|둘째\s*주|셋째\s*주|넷째\s*주|초|중순|하순|상순|말|중|내|안)|(?:이번|다음)\s*주/i;
 
 // ── 날짜를 고객에게 묻지 않는 경우 ──
 // ① 날짜가 '회신 기한'인 경우: "이번 주 안으로 회신 주시면", "다음 주 중 가능 여부부터 알려주시면" → 제품 일정이 아니라 콜마의 답변 기한
@@ -164,8 +190,8 @@ function alignTranslation(body, segs) {
 }
 
 return $input.all().map((it) => {
-  // OpenAI 요청 본문(이미지 base64 포함)은 결과 저장 대상이 아니므로 제거
-  const { openaiRequest, openaiUrl, ...m } = it.json;
+  // OpenAI 요청 본문(이미지 base64 포함)과 마스킹 임시 매핑(piiMap)은 결과 저장 대상이 아니므로 제거
+  const { openaiRequest, openaiUrl, piiMap, ...m } = it.json;
   const a = m.analysis;
   const scan = m.attachmentScan || { results: [] };
 
@@ -175,7 +201,7 @@ return $input.all().map((it) => {
     return { json: { ...m, attachments, analysis: null,
       summary: ['AI 분석 실패 — 담당자 수동 확인 필요', `오류: ${String(m.analysisMeta.error).slice(0, 200)}`, `첨부: ${scan.summary || '-'}`],
       extracted: null, language: { code: '?', name: '확인 필요', needsTranslation: false },
-      judgement: { signal: '노랑', reasons: [`AI 분석 실패: ${m.analysisMeta.error}`], missing: [], attachmentMissing: false, checks: [],
+      judgement: { signal: '노랑', reasons: [`AI 분석 실패: ${m.analysisMeta.error}`], missing: [], attachmentMissing: false, conflicts: [], checks: [],
         dateCheck: { need: false, kind: '없음', original: '', reason: '' },
         priority: { level: '날짜 확인 필요', dday: null, dueDate: null, basis: 'AI 분석 실패로 희망 일정 미확인', dueType: '없음', deferred: false, urgentExpressions: [] } } } };
   }
@@ -259,6 +285,22 @@ return $input.all().map((it) => {
   if ((!category || /^\(누락\)$/.test(category)) && productUndecided) category = '(누락: 내용물 미정)';
   // AI가 '(누락: 내용물 미정)'이라 답해도 메일에 미정이라고 밝힌 문장이 없으면 그냥 누락 → 초안에서 고객에게 제품 품목을 묻는다 (예: F07)
   if (/^\(누락:\s*내용물 미정\)$/.test(category || '') && !productUndecided) { checks.push('메일에 내용물 미정이라는 문장이 없어 제품 분류 "(누락: 내용물 미정)" → (누락)'); category = '(누락)'; }
+  // 제품 분류 대분류 검증 (CA-060): 허용 8종 밖이면 알려진 동의어로 정규화
+  if (category && !/^\(/.test(String(category).trim())) {
+    const parts = String(category).split('/');
+    const major = (parts[0] || '').trim();
+    const minor = parts.slice(1).join('/').trim();
+    if (major && !ALLOWED_MAJOR_CATEGORIES.has(major)) {
+      const mapped = MAJOR_CATEGORY_SYNONYMS[major] || MAJOR_CATEGORY_SYNONYMS[major.replace(/\s+/g, '')];
+      if (mapped) {
+        const prev = category;
+        category = minor ? `${mapped} / ${minor}` : mapped;
+        checks.push(`제품 분류 대분류 정규화: "${prev}" → "${category}"`);
+      } else {
+        checks.push(`제품 분류 대분류 "${major}"는 허용 8종 밖 — 확인 필요`);
+      }
+    }
+  }
 
   const extracted = {
     '수신일시': m.receivedAt || '(누락)',
@@ -333,10 +375,12 @@ return $input.all().map((it) => {
     // 빨강이어도 본문에서 읽은 값은 유지. 판단 근거가 첨부에만 있던 항목은 '(분석 불가)'로 표시
     missing.forEach((k) => { if (k === '제품 분류' || k === '문의유형') extracted[k] = '(분석 불가)'; });
   }
+  const conflicts = Array.isArray(a.conflicts) ? a.conflicts.map((x) => String(x || '').trim()).filter(Boolean) : [];
   const attachMissing = scan.mentionedButMissing || scan.declaredButMissing;
   if (signal !== '빨강') {
     if (missing.length) { signal = '노랑'; reasons.push(`필수값 누락: ${missing.join(', ')}`); }
     if (attachMissing) { signal = '노랑'; reasons.push('첨부파일 누락: 본문에서 첨부를 언급했으나 실제 첨부 없음'); }
+    if (conflicts.length) { signal = '노랑'; reasons.push(`본문·첨부 불일치: ${conflicts.join('; ')}`); }
   } else if (missing.length) reasons.push(`(참고) 필수값 확인 불가: ${missing.join(', ')}`);
   if (signal === '초록') reasons.push('필수값 모두 확인, 첨부 이상 없음');
 
@@ -383,6 +427,37 @@ return $input.all().map((it) => {
   const specs = [...new Set((srcText.match(SPEC_RE) || []).map((x) => x.replace(/\s+/g, '').toUpperCase()))];
   const missSpecs = specs.filter((x) => !squash(summary.join(' ')).toUpperCase().includes(x));
   if (missSpecs.length) { summary[1] = summary[1] === '-' ? missSpecs.join(' ') : `${missSpecs.join(' ')}, ${summary[1]}`; checks.push(`요약에 빠진 수치 사양 추가: ${missSpecs.join(' ')}`); }
+  // 요약 1줄 고객사 자리 보정 (CA-027): 고객사명이 누락인데 3구간 가운데에 엉뚱한 단어가 들어가면 '고객사 미기재'로 교정
+  if (isMissing(extracted['고객사명'])) {
+    const line1Parts = String(summary[0] || '').split(/\s*·\s*/);
+    if (line1Parts.length === 3 && !/(고객사\s*)?미기재|\(누락\)/.test(line1Parts[1])) {
+      const prev = summary[0];
+      line1Parts[1] = '고객사 미기재';
+      summary[0] = line1Parts.join(' · ');
+      checks.push(`요약 1줄 고객사 자리 보정: "${prev}" → "${summary[0]}"`);
+    }
+  }
+  // 요약 일정 누락 보강 (CA-025): 명시·상대 요구일자가 있는데 3줄 요약에 날짜·기한 표현이 없으면 3줄에 근거 있는 일정 구절 추가
+  if (due.type === '명시' || due.type === '상대') {
+    const duePhrase = due.type === '명시' && due.normalized ? `희망일 ${due.normalized}` : (due.original ? `희망 일정 ${due.original}` : '');
+    const sumAll = summary.join(' ');
+    const sumSq = squash(sumAll);
+    const hasDue = (due.normalized && sumSq.includes(squash(due.normalized)))
+      || (due.original && sumSq.includes(squash(due.original)))
+      || SUMMARY_DATE_RE.test(sumAll);
+    if (!hasDue && duePhrase) {
+      if (summary[2] === '-') {
+        summary[2] = duePhrase;
+      } else if (`${summary[2]}, ${duePhrase}`.length <= 90) {
+        summary[2] = `${summary[2]}, ${duePhrase}`;
+      } else {
+        const budget = Math.max(20, 85 - duePhrase.length - 2);
+        const trimmed = summary[2].slice(0, budget).replace(/[,·\s]+[^,·]*$/, '').trim() || summary[2].slice(0, budget).trim();
+        summary[2] = `${trimmed}, ${duePhrase}`;
+      }
+      checks.push(`요약에 빠진 희망 일정 추가: ${duePhrase}`);
+    }
+  }
 
   // 초안 제목에 쓸 문의 요지 (AI 추천). 없으면 제품명·품목·문의유형으로 만든다
   const kind = /용기/.test(extracted['문의유형']) && !/제형/.test(extracted['문의유형']) ? '용기 소싱' : '개발';
@@ -395,6 +470,7 @@ return $input.all().map((it) => {
     reasons,
     missing,
     attachmentMissing: !!attachMissing,
+    conflicts,
     // dday = 판정한 날(오늘 KST) 기준. 화면·알림은 dueDate로 오늘 기준 D-day와 등급을 다시 계산한다.
     // estimate = 상대 표현의 추정일 (D-day에는 쓰지 않음 — 고객이 날짜를 회신하면 새 메일로 다시 분석)
     priority: { level, dday: d, dueDate: d === null ? null : due.normalized, estimate: due.type === '상대' ? (due.normalized || null) : null,

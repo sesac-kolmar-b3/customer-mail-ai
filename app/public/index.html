@@ -299,9 +299,9 @@ function viewOutbox() {
   const sel = A.find((r) => r.id === ui.outSel); const n = sel.notification;
   // 초록 요약은 영업 담당자가 메일함에서 승인해야 전달된다 (자동 전달 없음)
   const st = (r) => (r.notification.sentAt ? '' : ' <span class="chip" style="background:#e6f4ea;color:#137333">승인 대기 · 미전달</span>');
-  return `<div class="note">실제 메일은 발송하지 않습니다. n8n이 생성한 알림 메일을 담당자별 발송함에 저장해 그대로 보여줍니다. 🟢 초록 요약은 <b>영업 담당자가 메일함에서 승인해야 전달</b>되며(자동 전달 없음), 🟡🔴 고객 회신 초안도 <b>영업 담당자가 [승인·전송] 또는 [수정 후 전송]해야 발송</b>됩니다. (담당자 주소는 테스트용 .example 주소)</div>
+  return `<div class="note">n8n이 생성한 알림 메일을 담당자별 발송함에 저장해 그대로 보여줍니다. 분석 직후 세 색 모두 <b>영업 담당자에게 자동 알림 메일</b>을 보내고(SMTP 설정 시), 🟢 초록 요약은 <b>영업 담당자가 메일함에서 승인해야 전달</b>되며(자동 전달 없음), 🟡🔴 고객 회신 초안도 <b>영업 담당자가 [승인·전송] 또는 [수정 후 전송]해야 발송</b>됩니다. 실제로 보낸 건만 발송 시각이 표시되고, 보내지 않은 건은 '미발송(사유)'로 적힙니다. (화면의 담당자 주소는 가상 주소, 실제 주소는 서버 .env)</div>
   <div class="outbox"><div class="ml">${Object.entries(groups).map(([g, rs]) => `<div class="grp">📥 ${esc(g)} (${rs.length})</div>${rs.map((r) => `<div class="it ${r.id === ui.outSel ? 'on' : ''}" data-out="${r.id}">${sigChip(r.judgement.signal)} ${priChip(levelOf(r))} <span class="small muted">${r.id}</span>${st(r)}<div class="s">${esc(r.notification.subject)}</div></div>`).join('')}`).join('')}</div>
-  <div><div class="meta"><b>${esc(n.subject)}</b><br>보낸 사람: ${esc(n.from)}<br>받는 사람: ${n.to.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}${n.cc.length ? `<br>참조: ${n.cc.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}` : ''}<br>${n.sentAt ? `발송: ${new Date(n.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}` : '<b style="color:#137333">미전달 — 영업 담당자 승인 대기</b>'} · ${esc(n.delivery)}</div>
+  <div><div class="meta"><b>${esc(n.subject)}</b><br>보낸 사람: ${esc(n.from)}<br>받는 사람: ${n.to.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}${n.cc.length ? `<br>참조: ${n.cc.map((t) => `${esc(t.name)} &lt;${esc(t.email)}&gt;`).join(', ')}` : ''}<br>${n.deliveredAt ? `발송: ${new Date(n.deliveredAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}` : n.sentAt ? `<b style="color:#b06000">미발송${n.notSentReason ? `(${esc(n.notSentReason)})` : ''}</b>` : '<b style="color:#137333">미전달 — 영업 담당자 승인 대기</b>'} · ${esc(n.delivery)}</div>
   <iframe class="mail" id="mailFrame" sandbox="allow-same-origin allow-popups"></iframe></div></div>`;
 }
 

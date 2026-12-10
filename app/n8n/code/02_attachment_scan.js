@@ -41,6 +41,10 @@ function scan(a) {
     const locked = drm || /암호|encrypt|password/i.test(a.extractError);
     return { ...r, status: locked ? '잠금' : '손상', issue: drm ? 'DRM 암호화' : locked ? '암호화 문서' : '파일 손상', detail: `내용 추출 실패: ${a.extractError}` };
   }
+  // 서버 환경 오류(예: pdf-parse 모듈 미설치)는 고객 파일 손상으로 오판하지 않고 정상 + systemError로 분리 표시
+  if (a.systemError) {
+    return { ...r, status: '정상', systemError: true, detail: a.systemError };
+  }
   // 내용을 읽을 방법이 없는 형식(예: doc, ppt, 동영상) — 파일 이상은 아니므로 '정상'이되 내용 미확인으로 표시
   if (a.text == null && !a.base64 && ext !== 'zip') {
     r.detail = `지원하지 않는 형식(${ext || '확장자 없음'}) — 내용 미확인, 담당자가 직접 열어 확인 필요`;
@@ -62,11 +66,13 @@ return $input.all().map((it) => {
   const results = (m.attachments || []).map(scan);
   const declared = m.declaredAttachments || [];
   const mentioned = MENTION.test(`${m.subject}\n${m.body}`);
+  const systemErrors = results.filter((x) => x.systemError).map((x) => ({ name: x.name, detail: x.detail }));
   const attachmentScan = {
     results,
     hasBlocking: results.some((x) => x.status !== '정상'),
     declaredButMissing: declared.length > 0 && results.length === 0,
     mentionedButMissing: mentioned && results.length === 0,
+    systemErrors,
     summary: results.length
       ? results.map((x) => `${x.name}: ${x.status}${x.issue ? ` (${x.issue})` : ''}`).join(' / ')
       : (mentioned ? '본문에서 첨부를 언급했으나 첨부 없음' : '첨부 없음'),
