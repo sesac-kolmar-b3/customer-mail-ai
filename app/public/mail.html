@@ -160,7 +160,7 @@
   .ai ul li { position: relative; padding-left: 18px; font-size: 15px; line-height: 1.6; color: #37352f; }
   .ai ul li::before { content: ""; position: absolute; left: 4px; top: .68em; width: 5px; height: 5px; border-radius: 50%; background: #37352f; }
   .ai .why { display: grid; gap: 4px; border-top: 1px solid rgba(55,53,47,.12); padding-top: 11px; margin-top: 13px; }
-  .ai .why .wr { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: baseline; }
+  .ai .why .wr { display: grid; grid-template-columns: 104px 1fr; gap: 10px; align-items: baseline; }
   .ai .why .wl { font-size: 12.5px; color: rgba(55,53,47,.6); }
   .ai .why .wv { min-width: 0; font-size: 13px; color: rgba(55,53,47,.85); line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
   .ai .why .wr.err .wl, .ai .why .wr.err .wv { color: #d44c47; }
@@ -796,10 +796,15 @@ function custText(c) {
 function salesAlertRow(r) {
   const a = r.salesAlert;
   if (!a || typeof a.delivered !== 'boolean') return '';
+  const isFwd = (r.review && r.review.type === '전달 승인') || (!r.review && r.judgement && r.judgement.signal === '초록');
   const txt = a.delivered
-    ? `영업 담당자에게 자동 발송됨${a.deliveredAt ? ` · ${new Date(a.deliveredAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}` : ''}`
+    ? (isFwd
+      ? '알림 발송 완료 · 문의 내용을 검토한 후 담당자 전달 여부를 결정해 주세요.'
+      : '알림 발송 완료 · 문의 내용을 검토한 후 고객 회신 여부를 결정해 주세요.')
     : `미발송${a.notSentReason ? ` — ${a.notSentReason}` : ''}`;
-  return `<div class="wr${/^발송 실패/.test(a.notSentReason || '') ? ' err' : ''}"><span class="wl">영업 알림</span><span class="wv" title="${esc(a.delivery || '')}">${esc(txt)}</span></div>`;
+  const sentAt = a.delivered && a.deliveredAt ? new Date(a.deliveredAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
+  const tip = [a.delivery || '', sentAt ? `발송 시각: ${sentAt}` : ''].filter(Boolean).join(' · ');
+  return `<div class="wr${/^발송 실패/.test(a.notSentReason || '') ? ' err' : ''}"><span class="wl">담당자 확인 요청</span><span class="wv" title="${esc(tip)}">${esc(txt)}</span></div>`;
 }
 function aiCard(r) {
   const e = r.extracted || {}; const j = r.judgement; const k = S.compare && S.compare.rows ? S.compare.rows.find((x) => x.id === r.id) : null;

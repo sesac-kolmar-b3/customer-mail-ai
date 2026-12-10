@@ -231,6 +231,7 @@ const routes = {
     // set: 'dataset'(기본) | 'holdout'(과적합 검증용 test_holdout/) — n8n이 /api/inbox/fetch로 메일을 가져갈 때 쓴다
     inboxSet = body.set === 'holdout' ? 'holdout' : 'dataset';
     // reset: true(정확히 불리언)일 때만 메일함 전체 초기화. IMAP 첨부는 모두 지워지는 결과·처리 중 기록의 것이라 폴더째 지운다
+    //  n8n 문의 이력(kolmar_inquiry_history)도 웹훅 본문의 reset을 보고 워크플로우가 비운다 (고객 목록 kolmar_customers는 그대로)
     const reset = body.reset === true;
     if (reset) fs.rmSync(mailbox.INBOX_ATT_DIR, { recursive: true, force: true });
     state = freshState({ status: 'requested', requestedAt: new Date().toISOString(), noise: !!body.noise, set: inboxSet, trigger: 'dashboard' }, reset);
@@ -239,7 +240,7 @@ const routes = {
       // n8n 시작 직후에는 워크플로우 활성화가 끝나기 전까지 웹훅이 404를 낼 수 있어 잠시 재시도한다
       let r;
       for (let i = 0; i < 6; i++) {
-        r = await fetch(WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json', ...SECRET_HEADERS }, body: JSON.stringify({ noise: !!body.noise }) });
+        r = await fetch(WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json', ...SECRET_HEADERS }, body: JSON.stringify({ noise: !!body.noise, reset }) });
         if (r.status !== 404) break;
         await new Promise((ok) => setTimeout(ok, 2500));
       }

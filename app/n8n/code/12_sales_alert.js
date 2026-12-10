@@ -1,5 +1,5 @@
 // [영업 알림 결과 기록] 영업 자동 알림(SMTP) 결과를 salesAlert에 남긴다. 실제로 보낸 건만 delivered·deliveredAt이 찬다.
-//  - SMTP 미설정이면 '영업 알림 발송 가능?'의 false 쪽에서 메일이 그대로 들어온다 → 미발송 기록
+//  - 테스트 세트 실행(source가 imap이 아님)이나 SMTP 미설정이면 '영업 알림 발송 가능?'의 false 쪽에서 메일이 그대로 들어온다 → 미발송(사유) 기록
 //  - 발송 쪽이면 들어온 항목은 SMTP 결과(messageId·accepted 또는 error)이고, 메일 본문은 '담당자 알림 생성'에서 같은 순서로 다시 읽는다
 //  - 노랑·빨강의 notification은 영업 담당자 검토 요청이라 같은 발송 결과를 함께 적는다
 //  - 결과 파일이 커지지 않게 알림 html은 저장하지 않는다 (본문은 notification.html과 같은 구성)
@@ -12,7 +12,7 @@ const now = new Date().toISOString();
 return src.map(({ json: m }, i) => {
   const r = sentBranch ? (inp[i] && inp[i].json) || { error: 'SMTP 결과 없음' } : null;
   const ok = !!(r && !r.error && (r.messageId || (r.accepted || []).length));
-  const why = !r ? 'SMTP 미설정' : ok ? '' : `발송 실패: ${String(r.error || '응답 없음').slice(0, 200)}`;
+  const why = !r ? (m.source === 'imap' ? 'SMTP 미설정' : '테스트 실행 — 알림 생략') : ok ? '' : `발송 실패: ${String(r.error || '응답 없음').slice(0, 200)}`;
   const { html, ...alert } = m.salesAlert || {};
   const salesAlert = {
     ...alert, delivered: ok, deliveredAt: ok ? now : null, messageId: ok ? r.messageId || '' : '',

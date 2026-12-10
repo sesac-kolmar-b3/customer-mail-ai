@@ -82,14 +82,28 @@ assert.deepStrictEqual([ok.delivered, ok.deliveredAt, ok.notSentReason], [true, 
   }
   assert.ok(!fs.readFileSync(path.join(CODE, '08_notify.js'), 'utf8').includes('gmail.com'), '08_notify.js에 실제 gmail 주소가 없다');
 
-  // ⑦ 영업 알림 결과 기록: SMTP 미설정(false 쪽) → 미발송, 발송 성공 → deliveredAt, 발송 실패 → 미발송(발송 실패)
-  const rec = (input) => runNode('12_sales_alert.js', input, { '담당자 알림 생성': notified });
+  // ⑦-0 '영업 알림 발송 가능?' 조건: 실제 메일함(IMAP) 수신 메일 + SMTP 설정일 때만 true(SMTP 발송). 테스트 세트(dataset·holdout·noise)는 SMTP가 있어도 false
+  const wf = require('../n8n/workflow.json');
+  const expr = (name) => wf.nodes.find((n) => n.name === name).parameters.conditions.conditions[0].leftValue.replace(/^=\{\{([\s\S]*)\}\}$/, '$1');
+  const salesIf = new Function('$json', '$env', `return (${expr('영업 알림 발송 가능?')});`);
+  for (const source of ['dataset', 'holdout', 'noise', undefined]) assert.strictEqual(salesIf({ source }, env), false, `테스트 세트(${source})는 영업 알림을 보내지 않는다`);
+  assert.strictEqual(salesIf({ source: 'imap' }, env), true, 'IMAP 수신 메일은 SMTP가 있으면 영업 알림을 보낸다');
+  assert.strictEqual(salesIf({ source: 'imap' }, {}), false, 'IMAP이어도 SMTP가 없으면 보내지 않는다');
+  assert.deepStrictEqual(wf.connections['영업 알림 발송 가능?'].main.map((b) => b.map((l) => l.node)), [['영업 자동 알림 (SMTP)'], ['영업 알림 결과 기록']], 'true=SMTP 발송, false=미발송 기록');
+
+  // ⑦ 영업 알림 결과 기록: 테스트 세트(false 쪽) → 미발송(테스트 실행 — 알림 생략), IMAP인데 SMTP 미설정 → 미발송(SMTP 미설정),
+  //    발송 성공 → deliveredAt, 발송 실패 → 미발송(발송 실패)
+  const rec = (input, src = notified) => runNode('12_sales_alert.js', input, { '담당자 알림 생성': src });
   const none = rec(notified);
-  assert.ok(none.every((i) => i.json.salesAlert.delivered === false && i.json.salesAlert.deliveredAt === null && /미발송\(SMTP 미설정\)/.test(i.json.salesAlert.delivery)));
+  assert.ok(none.every((i) => i.json.salesAlert.delivered === false && i.json.salesAlert.deliveredAt === null && i.json.salesAlert.notSentReason === '테스트 실행 — 알림 생략'
+    && /미발송\(테스트 실행 — 알림 생략\)/.test(i.json.salesAlert.delivery)), '테스트 세트 실행은 salesAlert를 남기되 미발송(사유)');
   assert.ok(none.every((i) => !('html' in i.json.salesAlert)), '알림 html은 결과에 다시 저장하지 않는다');
-  const sent = rec(notified.map((_, i) => ({ json: i === 0 ? { error: 'Connection refused' } : { messageId: `<m${i}@x>`, accepted: ['sales@kolmar-test.example'] } })));
+  assert.ok(none.filter((i) => i.json.review.type === '고객 회신').every((i) => i.json.notification.delivered === false && i.json.notification.notSentReason === '테스트 실행 — 알림 생략'), '노랑·빨강 검토 요청도 미발송(테스트 실행)');
+  const imapNotified = notified.map((i) => ({ json: { ...i.json, source: 'imap' } }));
+  assert.ok(rec(imapNotified, imapNotified).every((i) => /미발송\(SMTP 미설정\)/.test(i.json.salesAlert.delivery)), 'IMAP 수신인데 SMTP가 없으면 SMTP 미설정');
+  const sent = rec(imapNotified.map((_, i) => ({ json: i === 0 ? { error: 'Connection refused' } : { messageId: `<m${i}@x>`, accepted: ['sales@kolmar-test.example'] } })), imapNotified);
   assert.match(sent[0].json.salesAlert.delivery, /미발송\(발송 실패: Connection refused\)/);
-  assert.ok(sent.slice(1).every((i) => i.json.salesAlert.delivered && i.json.salesAlert.deliveredAt));
+  assert.ok(sent.slice(1).every((i) => i.json.salesAlert.delivered && i.json.salesAlert.deliveredAt && !i.json.salesAlert.notSentReason), 'IMAP 수신 메일은 여전히 실제 발송 기록');
   const yr = sent.find((i, k) => k > 0 && i.json.review.type === '고객 회신');
   assert.ok(yr.json.notification.delivered && yr.json.notification.deliveredAt === yr.json.salesAlert.deliveredAt, '노랑·빨강 검토 요청은 영업 알림과 같은 발송 결과');
 
@@ -101,7 +115,7 @@ assert.deepStrictEqual([ok.delivered, ok.deliveredAt, ok.notSentReason], [true, 
   assert.ok(times.length >= 20 && times.every((t) => /^미발송|^미전달/.test(t)), `발송 시각에 미발송 건의 시각이 없다: ${times.slice(0, 3)}`);
   const res = wb.getWorksheet('결과');
   const col = res.getRow(1).values.indexOf('영업 자동 알림 발송 시각');
-  assert.ok(col > 0 && res.getRow(2).getCell(col).value === '미발송(SMTP 미설정)');
+  assert.ok(col > 0 && res.getRow(2).getCell(col).value === '미발송(테스트 실행 — 알림 생략)', 'xlsx에도 테스트 실행 미발송 사유');
 
   // ⑨ 알림 링크 기준 주소 우선순위: 실제 환경변수 > .env > .env.defaults(https만) > 코드 기본값(파일 없으면 지금과 같음)
   const { loadEnv } = require('../server/env');
@@ -161,7 +175,7 @@ assert.deepStrictEqual([ok.delivered, ok.deliveredAt, ok.notSentReason], [true, 
         assert.deepStrictEqual([Object.keys(st.pending), st.composed.length, st.errors.length, fs.existsSync(attFile)], [['M2'], 1, 1, true], '처리 중 기록·직접 쓴 메일·오류·첨부 유지');
         assert.strictEqual(st.stars, undefined, '별표는 지금처럼 새 실행 때 비워진다');
       }
-      assert.deepStrictEqual(hooks[0], { noise: true }, 'n8n 웹훅 호출은 그대로');
+      assert.deepStrictEqual(hooks, [{ noise: true, reset: false }, { noise: false, reset: false }], 'reset이 정확히 true가 아니면 n8n에 reset:false (문의 이력 유지)');
       assert.strictEqual((await call('POST', '/api/star', { staff: 'S01', id: 'M1', on: true })).status, 200);
       assert.deepStrictEqual(saved().stars, { S01: ['M1'] });
       assert.strictEqual((await call('POST', '/api/run', { reset: true })).status, 200);
@@ -171,11 +185,82 @@ assert.deepStrictEqual([ok.delivered, ok.deliveredAt, ok.notSentReason], [true, 
       assert.ok(!fs.existsSync(attFile), 'reset: 저장 첨부 파일을 지운다');
       assert.strictEqual(st.run.status, 'requested');
       assert.strictEqual(hooks.length, 3, 'reset도 같은 테스트 세트 실행(n8n 웹훅)을 요청한다');
+      assert.strictEqual(hooks[2].reset, true, 'reset: n8n에 문의 이력 비우기를 요청한다');
       assert.strictEqual((await (await call('GET', '/api/state')).json()).results.length, 0);
     } finally {
       child.kill(); n8n.close();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  }
+
+  // ⑪ 워크플로우의 문의 이력 비우기: reset:true 웹훅 실행에서만, 이력 테이블만, 이력 조회보다 앞에서. 실패하면 실행을 멈춘다(오류 기록)
+  {
+    const node = (name) => wf.nodes.find((n) => n.name === name);
+    const resetIf = new Function('$', `return (${expr('문의 이력 초기화?')});`);
+    const hook = (body, executed = !!body) => (name) => ({ isExecuted: executed && name === '웹훅 (대시보드 실행)', first: () => ({ json: { body } }) });
+    assert.strictEqual(resetIf(hook({ noise: false, reset: true })), true);
+    for (const body of [{ noise: false, reset: false }, { noise: true }, { reset: 'true' }, null]) assert.strictEqual(resetIf(hook(body)), false, `이력 유지: ${JSON.stringify(body)}`);
+    for (const body of [undefined, null]) assert.strictEqual(resetIf(hook(body, true)), false, `웹훅 본문이 비어 있어도 오류 없이 false: ${body}`);
+    const del = node('문의 이력 비우기');
+    assert.deepStrictEqual([del.parameters.resource, del.parameters.operation, del.parameters.dataTableId.value], ['row', 'deleteRows', 'kolmar_inquiry_history'], '이력 테이블의 행만 지운다');
+    assert.ok(!wf.nodes.some((n) => n.type === 'n8n-nodes-base.dataTable' && n.parameters.operation === 'deleteRows' && n.parameters.dataTableId.value === 'kolmar_customers'), '고객 목록은 지우지 않는다');
+    assert.ok(del.executeOnce && del.alwaysOutputData && !del.onError, '지울 행이 없어도 계속, 삭제 실패는 실행 중단');
+    const next = (n) => wf.connections[n].main.map((b) => b.map((l) => l.node));
+    assert.deepStrictEqual(next('이력 테이블 준비'), [['문의 이력 초기화?']]);
+    assert.deepStrictEqual(next('문의 이력 초기화?'), [['문의 이력 비우기'], ['기존 고객 목록 (시드)']]);
+    assert.deepStrictEqual(next('문의 이력 비우기'), [['기존 고객 목록 (시드)']]);
+  }
+
+  // ⑫ reset 후 빈 이력에서 테스트 20건·신규 IMAP 고객 구분 + 빈 receivedAt/중복 mailId·IMAP Date 헤더 방어
+  {
+    const seedNode = wf.nodes.find((n) => n.name === '기존 고객 목록 (시드)');
+    const seedRows = new Function(seedNode.parameters.jsCode)();
+    let pipe = (await loadInbox()).map((m) => ({ json: { ...m, llm: { enabled: false } } }));
+    for (const f of ['01_cleanse.js', '02_attachment_scan.js', '03_build_ai_request.js', '05_mock_analyze.js', '06_judge.js', '07_drafts.js']) {
+      pipe = f.startsWith('03') ? runNode(f, seedRows, { '첨부 스캔': pipe }) : runNode(f, pipe);
+    }
+    // 문의 이력 비우기 뒤 문의 이력 조회(alwaysOutputData)는 빈 행 [{}]을 반환한다
+    const cust20 = runNode('11_customer.js', [], { '초안 생성': pipe, '고객 목록 조회': seedRows, '문의 이력 조회': [{ json: {} }] });
+    const byId = Object.fromEntries(cust20.map((x) => [x.json.id, x.json.customer]));
+    assert.deepStrictEqual([byId.F04.status, byId.F04.projectCode], ['기존 고객', 'PRJ-2026-014']);
+    assert.deepStrictEqual([byId.F11.status, byId.F11.projectCode], ['기존 고객', 'PRJ-2025-089']);
+    assert.deepStrictEqual([byId.F13.status, byId.F13.projectCode], ['기존 고객', 'PRJ-2026-014']);
+    assert.deepStrictEqual([byId.F06.status, byId.F08.status], ['확인 필요', '확인 필요']);
+    const counts = cust20.reduce((a, { json: { customer: c } }) => ((a[c.status] = (a[c.status] || 0) + 1), a), {});
+    assert.deepStrictEqual(counts, { '기존 고객': 3, '확인 필요': 2, '신규 고객 후보': 15 }, 'reset 후 빈 이력에서는 재문의 0건');
+
+    // reset 이후 새 IMAP 메일: 삭제된 이력이 없으면 신규 고객 후보, 이력이 보존된 일반 실행이면 재문의, 기존 고객은 여전히 기존 고객
+    const newImap = { json: { ...pipe[0].json, id: 'M_NEW1', source: 'imap', receivedAt: '2026-12-10 15:00',
+      from: { name: '박고객', email: 'buyer@newco.example', raw: '박고객 <buyer@newco.example>' },
+      extracted: { ...pipe[0].json.extracted, '고객사명': '뉴코' } } };
+    const oldImap = { json: { ...pipe[0].json, id: 'M_OLD1', source: 'imap', receivedAt: '2026-12-10 15:05',
+      from: { name: '이하은', email: 'haeun.lee@ganada-intl.example', raw: '이하은 <haeun.lee@ganada-intl.example>' },
+      extracted: { ...pipe[0].json.extracted, '고객사명': '가나다인터내셔널' } } };
+    const afterReset = runNode('11_customer.js', [], { '초안 생성': [newImap, oldImap], '고객 목록 조회': seedRows, '문의 이력 조회': [{ json: {} }] });
+    assert.strictEqual(afterReset[0].json.customer.status, '신규 고객 후보', 'reset 후 빈 이력에서 새 IMAP 메일은 신규 고객 후보');
+    assert.deepStrictEqual([afterReset[1].json.customer.status, afterReset[1].json.customer.projectCode], ['기존 고객', 'PRJ-2026-014'], '기존 고객은 reset 후에도 유지');
+
+    const prevHist = [{ json: { mailId: 'M_PREV', receivedAt: '2026-12-01 10:00', company: '뉴코', email: 'buyer@newco.example', domain: 'newco.example' } }];
+    const keptHist = runNode('11_customer.js', [], { '초안 생성': [newImap], '고객 목록 조회': seedRows, '문의 이력 조회': prevHist });
+    assert.strictEqual(keptHist[0].json.customer.status, '재문의', '이력 보존 실행에서는 이전 IMAP 문의가 재문의로 판정된다');
+
+    // receivedAt이 비어 있는 이력 행은 이전 문의로 오판정하지 않는다 + histRows·batch 중복 mailId는 한 번만 센다
+    const blankDateHist = [{ json: { mailId: 'M_NODATE', receivedAt: '', company: '뉴코', email: 'buyer@newco.example', domain: 'newco.example' } }];
+    const noFalseAgain = runNode('11_customer.js', [], { '초안 생성': [newImap], '고객 목록 조회': seedRows, '문의 이력 조회': blankDateHist });
+    assert.strictEqual(noFalseAgain[0].json.customer.status, '신규 고객 후보', 'receivedAt이 빈 이력 행은 재문의 근거로 쓰지 않는다');
+    const secondMail = { json: { ...newImap.json, id: 'M_NEW2', receivedAt: '2026-12-10 16:00' } };
+    const dupHist = [{ json: { mailId: 'M_NEW1', receivedAt: '2026-12-10 15:00', company: '뉴코', email: 'buyer@newco.example', domain: 'newco.example' } }];
+    const deduped = runNode('11_customer.js', [], { '초안 생성': [newImap, secondMail], '고객 목록 조회': seedRows, '문의 이력 조회': dupHist });
+    assert.match(deduped[1].json.customer.basis, /이전 문의 1건/, 'DB 이력과 이번 묶음에 같은 mailId가 겹쳐도 중복 집계하지 않는다');
+
+    // IMAP Date 헤더에 "Date: " 접두사가 없거나 잘못된 날짜여도 NaN이 생기지 않는다
+    const { fromImap } = require('../server/mailbox');
+    const mNoPrefix = await fromImap({ messageId: '<dt-1@newco.example>', from: '박고객 <buyer@newco.example>', subject: '문의', text: '본문',
+      date: '2026-12-10T05:53:03.000Z', headers: { date: 'Thu, 10 Dec 2026 05:53:03 GMT' } });
+    assert.ok(!mNoPrefix.dateRaw.includes('NaN') && /^2026-12-10 /.test(mNoPrefix.dateRaw), `접두사 없는 Date 헤더 파싱: ${mNoPrefix.dateRaw}`);
+    const mBadDate = await fromImap({ messageId: '<dt-2@newco.example>', from: '박고객 <buyer@newco.example>', subject: '문의', text: '본문',
+      date: '2026-12-10T05:53:03.000Z', headers: { date: 'not-a-date' } });
+    assert.ok(!mBadDate.dateRaw.includes('NaN') && /^2026-12-10 /.test(mBadDate.dateRaw), `잘못된 Date 헤더는 fallback 사용: ${mBadDate.dateRaw}`);
   }
 
   console.log('test-b-track: 모든 확인 통과');

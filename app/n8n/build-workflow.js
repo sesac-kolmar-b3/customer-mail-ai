@@ -26,8 +26,10 @@ const postNode = (name, url, body, pos, extra = {}) => ({
   credentials: SECRET_CRED,
   ...(extra.settings || {}),
 });
+// 영업 자동 알림은 실제 메일함(IMAP)으로 받은 메일에만, SMTP가 설정돼 있을 때 보낸다.
+// 테스트 세트 실행(dataset·holdout·noise)은 false 쪽으로 가서 '테스트 실행 — 알림 생략'으로 기록된다 (12_sales_alert.js)
 // SMTP 설정 여부는 실행할 때 n8n 환경변수로 본다 (CI 빌드는 SMTP_USER=ci 로 만들어 빌드 시점 값과 무관)
-const SMTP_ON_EXPR = "={{ !!(($env.SMTP_USER || '').trim() && ($env.SMTP_PASS || '').trim()) }}";
+const SALES_ALERT_EXPR = "={{ $json.source === 'imap' && !!(($env.SMTP_USER || '').trim() && ($env.SMTP_PASS || '').trim()) }}";
 const ifNode = (name, leftValue, operator, rightValue, pos) => ({
   id: uid(), name, type: 'n8n-nodes-base.if', typeVersion: 2.2, position: pos,
   parameters: {
@@ -61,10 +63,16 @@ const cols = (names) => ({ column: names.map((n) => ({ name: n, type: 'string' }
 // 고객 목록은 AI 요청 구성(03) 앞에서 한 번 조회해 LLM 마스킹(03)과 고객 구분 판정(11)이 같은 목록을 쓴다
 function customerPrepNodes([x, y]) {
   return [
-    sticky('## ③-2 고객 목록 조회 (n8n Data Table)\n테이블이 없으면 만들고 시드 반영 뒤 **확인된 고객 목록**을 읽는다.\nAI 요청 구성은 등록 고객사명을 모두 가려 LLM에 보내고(조회 실패 시 고정 2곳), 고객 구분 판정도 이 목록을 쓴다.', [x - 40, y - 220], 1020, 340, 6),
+    sticky('## ③-2 고객 목록 조회 (n8n Data Table)\n테이블이 없으면 만들고 (메일함 초기화 실행이면 **문의 이력 비우기**) 시드 반영 뒤 **확인된 고객 목록**을 읽는다.\nAI 요청 구성은 등록 고객사명을 모두 가려 LLM에 보내고(조회 실패 시 고정 2곳), 고객 구분 판정도 이 목록을 쓴다.', [x - 40, y - 220], 1020, 500, 6),
     dt('고객 테이블 준비', [x, y], { resource: 'table', operation: 'create', tableName: CUSTOMER_TABLE, columns: cols(['company', 'domain', 'note']), options: { createIfNotExists: true } }, { executeOnce: true }),
     dt('이력 테이블 준비', [x + 200, y], { resource: 'table', operation: 'create', tableName: HISTORY_TABLE,
       columns: cols(['mailId', 'receivedAt', 'company', 'email', 'domain', 'inquiryType', 'customerStatus']), options: { createIfNotExists: true } }, { executeOnce: true }),
+    // 웹 메일함 전체 초기화(POST /api/run reset:true)면 문의 이력 행을 모두 지운다 — 이력 조회(⑦-2)보다 앞이라 이번 실행부터 빈 이력으로 판정.
+    // 고객 목록(kolmar_customers)은 지우지 않는다. 삭제가 실패하면 실행을 멈춘다(Error Trigger가 오류 기록·운영 알림) — 이력이 남은 채 '초기화'되면 재문의 표시가 틀리므로
+    ifNode('문의 이력 초기화?', "={{ $('웹훅 (대시보드 실행)').isExecuted && ($('웹훅 (대시보드 실행)').first().json.body || {}).reset === true }}",
+      { type: 'boolean', operation: 'true', singleValue: true }, '', [x + 300, y + 160]),
+    dt('문의 이력 비우기', [x + 500, y + 160], { resource: 'row', operation: 'deleteRows', dataTableId: byName(HISTORY_TABLE), matchType: 'allConditions',
+      filters: { conditions: [{ keyName: 'id', condition: 'gte', keyValue: '={{ 0 }}' }] }, options: {} }, { executeOnce: true, alwaysOutputData: true }),
     { id: uid(), name: '기존 고객 목록 (시드)', type: 'n8n-nodes-base.code', typeVersion: 2, position: [x + 400, y],
       parameters: { mode: 'runOnceForAllItems', jsCode: `// 확인된 기존 고객 시드 (가상). 매 실행 upsert — n8n 화면에서 추가한 고객은 그대로 유지된다\nreturn ${JSON.stringify(SEED_CUSTOMERS, null, 2)}.map((json) => ({ json }));` } },
     dt('시드 반영', [x + 600, y], { resource: 'row', operation: 'upsert', dataTableId: byName(CUSTOMER_TABLE), matchType: 'allConditions',
@@ -98,7 +106,7 @@ const nodes = [
   sticky('## ② 1차 정제\n수신일시 KST 변환, **빈 메일·중복 메일 제거** (규칙 기반).\n제외된 메일은 위쪽 경로로 기록만 남긴다.', [480, 160], 520, 520, 6),
   sticky('## ③ 첨부 스캔 · ④ AI 분석\n파일 시그니처·암호화 플래그로 첨부 상태 판정 → OpenAI 구조화 출력으로 문의유형·추출값 15개·3줄 요약·번역.\n키가 없으면 **규칙 기반 대체 분석**.', [1020, 160], 1240, 700, 4),
   sticky('## ⑤ 신호등 판정 · ⑥ 초안 · ⑦ 알림\n🔴 첨부 손상·잠금 → 재전송 요청 초안\n🟡 필수값·첨부 누락 → 정보 확인 요청 초안\n🟢 정상 → 담당자 요약 메일 (영업 승인 후 전달, 자동 전달 없음)\n🟡🔴 고객 회신 초안 → 임시보관함, 영업이 확인 후 직접 발송\n우선순위 = 요구일자 D-day + 긴급 표현', [2280, 160], 1320, 700, 5),
-  sticky('## ⑨ 영업 자동 알림 (분석 직후)\n🟢🟡🔴 세 색 모두 영업 담당자에게 **자동 메일**: 신호등·문의유형·사유·3줄 요약·우선순위·웹 메일함 링크.\nSMTP가 없으면 보내지 않고 **미발송**으로 기록.\n제형·용기 담당자 전달과 고객 회신은 영업 승인 후에만.', [4200, 160], 1000, 700, 3),
+  sticky('## ⑨ 영업 자동 알림 (분석 직후)\n🟢🟡🔴 세 색 모두 영업 담당자에게 **자동 메일**: 신호등·문의유형·사유·3줄 요약·우선순위·웹 메일함 링크.\n**실제 메일함(IMAP) 수신 메일만** 보낸다 — 테스트 세트 실행이나 SMTP가 없으면 보내지 않고 **미발송**(사유)으로 기록.\n제형·용기 담당자 전달과 고객 회신은 영업 승인 후에만.', [4200, 160], 1000, 700, 3),
 
   // ⓪ 실제 메일함 수신: 영업 담당자 Gmail 받은편지함에 새 메일이 오면 자동 시작 (읽음 처리해 중복 수신 방지)
   sticky('## ⓪ 실제 메일함 수신 (Gmail IMAP)\n영업 담당자 받은편지함에 **새 메일이 도착하면 자동 시작**.\n첨부까지 받아 보조 서버가 같은 형식으로 변환 → 이후 분석은 동일.\n처리한 메일은 읽음으로 표시.', [-60, -420], 820, 360, 4),
@@ -137,7 +145,7 @@ const nodes = [
   ...customerNodes([2820, 560]),
   codeNode('담당자 알림 생성', '08_notify.js', [4260, 560]),
   // ⑨ 영업 자동 알림: 분석 직후 세 색 모두 영업 담당자에게 (받는 주소는 .env SALES_STAFF_EMAIL, 없으면 SMTP_USER)
-  ifNode('영업 알림 발송 가능?', SMTP_ON_EXPR, { type: 'boolean', operation: 'true', singleValue: true }, '', [4480, 560]),
+  ifNode('영업 알림 발송 가능?', SALES_ALERT_EXPR, { type: 'boolean', operation: 'true', singleValue: true }, '', [4480, 560]),
   { id: uid(), name: '영업 자동 알림 (SMTP)', type: 'n8n-nodes-base.emailSend', typeVersion: 2.1, position: [4700, 440],
     parameters: {
       fromEmail: "={{ '\"콜마 문의 자동 분석\" <' + ($env.SMTP_USER || '').trim() + '>' }}",
@@ -201,7 +209,9 @@ const connections = {
   '제외 기록': { main: [link('제외 결과 저장')] },
   '첨부 스캔': { main: [link('고객 테이블 준비')] },
   '고객 테이블 준비': { main: [link('이력 테이블 준비')] },
-  '이력 테이블 준비': { main: [link('기존 고객 목록 (시드)')] },
+  '이력 테이블 준비': { main: [link('문의 이력 초기화?')] },
+  '문의 이력 초기화?': { main: [link('문의 이력 비우기'), link('기존 고객 목록 (시드)')] }, // true=reset 실행, false=그대로
+  '문의 이력 비우기': { main: [link('기존 고객 목록 (시드)')] },
   '기존 고객 목록 (시드)': { main: [link('시드 반영')] },
   '시드 반영': { main: [link('고객 목록 조회')] },
   '고객 목록 조회': { main: [link('AI 요청 구성')] }, // AI 요청 구성은 메일을 '첨부 스캔'에서 다시 읽는다

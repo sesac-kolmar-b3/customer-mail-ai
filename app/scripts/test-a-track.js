@@ -396,17 +396,25 @@ async function test(name, fn) {
       child.on('exit', (code) => { clearTimeout(t); reject(new Error(`fake-openai exited ${code}`)); });
     });
     try {
-      let items = [{ json: { ...byId.F01, llm: { enabled: true, baseUrl: 'http://localhost:4010/v1', model: 'gpt-4o-mini' } } }];
+      let items = ['F01', 'F04', 'F06'].map((id) => ({ json: { ...byId[id], llm: { enabled: true, baseUrl: 'http://localhost:4010/v1', model: 'gpt-4o-mini' } } }));
       items = runNode('01_cleanse.js', items);
       items = runNode('02_attachment_scan.js', items);
-      const built = runNode('03_build_ai_request.js', [], { '첨부 스캔': items });
-      const res = await postJson(built[0].json.openaiUrl, { Authorization: 'Bearer sk-fake-test' }, built[0].json.openaiRequest);
-      assert.strictEqual(res.status, 200, 'fake-openai 200 응답 실패');
-      const parsed = runNode('04_parse_ai.js', [{ json: res.json }], { 'AI 요청 구성': built });
-      assert.strictEqual('piiMap' in parsed[0].json, false);
+      const built = runNode('03_build_ai_request.js', seedCustomers.map((json) => ({ json })), { '첨부 스캔': items });
+      const resps = [];
+      for (const b of built) {
+        const res = await postJson(b.json.openaiUrl, { Authorization: 'Bearer sk-fake-test' }, b.json.openaiRequest);
+        assert.strictEqual(res.status, 200, `${b.json.id} fake-openai 200 응답 실패`);
+        resps.push({ json: res.json });
+      }
+      const parsed = runNode('04_parse_ai.js', resps, { 'AI 요청 구성': built });
+      for (const p of parsed) assert.strictEqual('piiMap' in p.json, false);
       const judged = runNode('06_judge.js', parsed);
       assert.strictEqual(Array.isArray(judged[0].json.judgement.conflicts), true);
       assert.strictEqual('piiMap' in judged[0].json, false);
+      const extById = Object.fromEntries(judged.map((x) => [x.json.id, x.json.extracted['고객사명']]));
+      assert.strictEqual(extById.F01, '올리브앤코', 'fake-openai가 메일별 회사명(F01)을 추출해야 함');
+      assert.strictEqual(extById.F04, '가나다인터내셔널', 'fake-openai가 [CUSTOMER_1]을 유지해 복원되어야 함');
+      assert.strictEqual(extById.F06, '(누락)', 'fake-openai가 회사명 없는 메일(F06)은 (누락)을 반환해야 함');
     } finally {
       child.kill('SIGTERM');
     }
@@ -736,14 +744,36 @@ async function test(name, fn) {
     assert.ok(helpers.rvTag(fwdLegacy).includes('전달 완료'));
     assert.ok(helpers.approvalBox(fwdLegacy).includes('전달했습니다'));
 
-    // 5) 영업 자동 알림(salesAlert)은 담당자 전달(notification)과 따로 표시
+    // 5) 영업 자동 알림(salesAlert)은 담당자 전달(notification)과 따로 표시 ('담당자 확인 요청' 라벨 + 초록/노랑·빨강 문구 + 툴팁 시각)
     const saSrc = htmlSrc.match(/function salesAlertRow\(r\) \{[\s\S]*?\n\}/);
     assert.ok(saSrc && /\$\{salesAlertRow\(r\)\}/.test(htmlSrc), 'mail.html 영업 알림 표시 누락');
-    const salesAlertRow = new Function('esc', `${saSrc[0]}; return salesAlertRow;`)((s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;'));
-    const saSent = salesAlertRow({ salesAlert: { delivered: true, deliveredAt: '2026-12-10T01:00:02Z', notSentReason: '' }, notification: { delivered: false } });
-    assert.ok(saSent.includes('영업 알림') && saSent.includes('자동 발송됨') && saSent.includes('2026. 12. 10.'), saSent);
+    const salesAlertRow = new Function('esc', `${saSrc[0]}; return salesAlertRow;`)((s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'));
+    const bodyOf = (html) => (html.match(/<span class="wv"[^>]*>([\s\S]*?)<\/span>/) || [])[1] || '';
+    const titleOf = (html) => (html.match(/title="([^"]*)"/) || [])[1] || '';
+    const baseSent = { delivered: true, deliveredAt: '2026-12-10T01:00:02Z', delivery: '영업 자동 알림 — n8n SMTP 실제 발송 (sales@kolmar-test.example)', notSentReason: '' };
+
+    const saFwd = salesAlertRow({ salesAlert: baseSent, review: { type: '전달 승인' }, notification: { delivered: false } });
+    assert.ok(saFwd.includes('담당자 확인 요청') && !saFwd.includes(' err'), saFwd);
+    assert.strictEqual(bodyOf(saFwd), '알림 발송 완료 · 문의 내용을 검토한 후 담당자 전달 여부를 결정해 주세요.');
+    assert.ok(!bodyOf(saFwd).includes('2026. 12. 10.'), '본문에 중복 시각을 넣지 않는다');
+    assert.ok(titleOf(saFwd).includes('n8n SMTP 실제 발송') && titleOf(saFwd).includes('2026. 12. 10.'), `툴팁에 delivery·KST 시각 포함: ${titleOf(saFwd)}`);
+
+    const saGreenFallback = salesAlertRow({ salesAlert: baseSent, judgement: { signal: '초록' } });
+    assert.strictEqual(bodyOf(saGreenFallback), '알림 발송 완료 · 문의 내용을 검토한 후 담당자 전달 여부를 결정해 주세요.');
+
+    const saReply = salesAlertRow({ salesAlert: baseSent, review: { type: '고객 회신' }, judgement: { signal: '노랑' } });
+    assert.ok(saReply.includes('담당자 확인 요청') && !saReply.includes(' err'), saReply);
+    assert.strictEqual(bodyOf(saReply), '알림 발송 완료 · 문의 내용을 검토한 후 고객 회신 여부를 결정해 주세요.');
+    assert.ok(!bodyOf(saReply).includes('2026. 12. 10.'), '본문에 중복 시각을 넣지 않는다');
+    assert.ok(titleOf(saReply).includes('n8n SMTP 실제 발송') && titleOf(saReply).includes('2026. 12. 10.'), `툴팁에 delivery·KST 시각 포함: ${titleOf(saReply)}`);
+
+    const saRed = salesAlertRow({ salesAlert: baseSent, judgement: { signal: '빨강' } });
+    assert.strictEqual(bodyOf(saRed), '알림 발송 완료 · 문의 내용을 검토한 후 고객 회신 여부를 결정해 주세요.');
+
     const saNo = salesAlertRow({ salesAlert: { delivered: false, deliveredAt: null, notSentReason: 'SMTP 미설정' }, notification: { delivered: true } });
-    assert.ok(saNo.includes('미발송 — SMTP 미설정') && !saNo.includes(' err'), saNo);
+    assert.ok(saNo.includes('담당자 확인 요청') && bodyOf(saNo) === '미발송 — SMTP 미설정' && !saNo.includes(' err'), saNo);
+    const saSkip = salesAlertRow({ salesAlert: { delivered: false, deliveredAt: null, notSentReason: '테스트 실행 — 알림 생략', delivery: '영업 자동 알림 — 미발송(테스트 실행 — 알림 생략)' } });
+    assert.ok(bodyOf(saSkip) === '미발송 — 테스트 실행 — 알림 생략' && !saSkip.includes(' err'), saSkip);
     assert.ok(salesAlertRow({ salesAlert: { delivered: false, notSentReason: '발송 실패: timeout' } }).includes(' err'));
     assert.strictEqual(salesAlertRow({ notification: { delivered: true } }), '', 'salesAlert 없는 예전 결과는 표시 안 함');
   });
