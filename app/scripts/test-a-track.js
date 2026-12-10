@@ -6,7 +6,7 @@
 //  3. K-20 / K-21 / K-18: F13 점 날짜 유지, F01 일정 보강, F08 고객사 미기재 보정, F11 대분류 정규화
 //  4. K-28 / K-29: F16 모호 품목+일정 초안, F09 인사말 중복 제거, 본문↔첨부 불일치 노랑+확인 초안
 //  5. K-30: pdf-parse 미설치 vs 깨진 PDF vs DRM/암호 ZIP vs F10 첨부 누락 4종 구분
-//  6. K-25: mail.html 긴급순 정렬(동순위 오래된 순 + F08/F11 여유 건 상위 배치)
+//  6. K-25: mail.html 긴급순 정렬(동순위 오래된 순 + F08/F11 여유 건 상위 배치) + 시간순은 받은 시각 최신 순만
 //  7. 후속 보완 4건: mail.html delivered 표시 / 실제 Gmail 계정 잔여 0건 / mailbox.fromImap X-Kolmar-Id 충돌 방지 / 04_parse_ai 오류 첫 줄만 사용
 //  8. 실측 버그 2건: [SENDER_1] 마스킹 부작용(F01·F05) 보정 + 아이디 환각 차단 우회(F08 "이 지 (jh.lee)") 방지 + F03·F06·F09·F15 역회귀 방지
 //  9. 기존 고객 프로젝트 코드(projectCode) 연동: 3열 테이블 무중단 호환 + 11_customer 추출 우선순위 + mail.html / 08_notify / report.js 표시 일관성
@@ -584,7 +584,7 @@ async function test(name, fn) {
   });
 
   // ── 6. K-25: mail.html 긴급순 정렬 실제 코드 검증 ──
-  await test('K-25 mail.html 긴급순 정렬 (동순위 오래된 순 + F08/F11 보통·여유 상위 배치)', () => {
+  await test('K-25 mail.html 긴급순 정렬 (동순위 오래된 순 + F08/F11 보통·여유 상위 배치) + 시간순은 받은 시각 최신 순만', () => {
     const htmlSrc = fs.readFileSync(MAIL_HTML_PATH, 'utf8');
     // mail.html에서 실제 urgent 정렬 블록과 날짜 헬퍼를 추출해 직접 실행
     const dueMatch = htmlSrc.match(/function dueDateOf\(r\) \{[\s\S]*?\n\}/);
@@ -592,16 +592,17 @@ async function test(name, fn) {
     const sortMatch = htmlSrc.match(/if \(chipsOn\) \{([\s\S]*?)\n  \}\n  \/\/ 신호등 탭/);
     assert.ok(dueMatch && ddMatch && sortMatch, 'mail.html 정렬 블록 추출 실패');
 
-    const runUrgentSort = new Function('items', 'todayFixed', `
+    const runSort = new Function('items', 'todayFixed', 'sortMode', `
       const kstToday = () => todayFixed;
       ${dueMatch[0]}
       ${ddMatch[0]}
-      const ui = { sort: 'urgent' };
+      const ui = { sort: sortMode };
       const chipsOn = true;
       if (chipsOn) {${sortMatch[1]}
       }
       return items;
     `);
+    const runUrgentSort = (items, today) => runSort(items, today, 'urgent');
 
     // 1) 같은 D-day 동순위 → 먼저 받은 메일(오래된 receivedAt)이 위
     const tieItems = [
@@ -636,6 +637,19 @@ async function test(name, fn) {
 
     // 709줄 주석 갱신 확인
     assert.ok(htmlSrc.includes('동순위는 모두 먼저 받은 메일 순'), 'mail.html 긴급순 주석 갱신 확인');
+
+    // 3) 시간순: 받은 시각 최신 순만 — 기한 지남(F13)·D-3 이내 긴급 메일도 위로 고정하지 않는다
+    //    받은편지함·별표·승인 대기는 모두 같은 chipsOn 정렬 블록을 탄다 (folders()의 kind 'mail'·'notif')
+    const timeItems = [...mixedItems,
+      { id: 'URG_D2', receivedAt: '2026-11-10 08:00', judgement: { priority: { dueDate: '2026-12-12', dueType: '명시', urgentExpressions: [] } } }];
+    const timeIds = runSort(timeItems, '2026-12-10', 'time').map((x) => x.id);
+    assert.deepStrictEqual(timeIds, [
+      'NORMAL_F14', 'NO_DATE_LATE', 'URG_OVER_F13', 'URG_NODATE_F11', 'RELAX_F06',
+      'URG_NODATE_F08', 'NO_DATE_EARLY', 'URG_D2', 'URG_D8_F01',
+    ], `시간순 순서 불일치: ${timeIds.join(' > ')}`);
+    const fldSrc = htmlSrc.match(/function folders\(\) \{[\s\S]*?\n\}/)[0];
+    for (const id of ['inbox', 'starred', 'approve']) assert.match(fldSrc, new RegExp(`id: '${id}'[^\\n]*kind: (sales \\? 'mail' : 'notif'|'mail')`), `${id} 폴더가 같은 정렬 규칙을 타지 않음`);
+    assert.ok(!/const hot = /.test(htmlSrc) && htmlSrc.includes('시간순 = 받은 시각 최신 순만'), 'mail.html 시간순 긴급 고정 제거·주석 갱신 확인');
   });
 
   // ── 7. 후속 보완 ①: mail.html delivered 표시 반영 및 확인 문구 정리 ──
