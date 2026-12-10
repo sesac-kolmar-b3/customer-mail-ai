@@ -283,7 +283,8 @@ const routes = {
     const cur = isDate ? r.review.dateReply : r.review;
     if (!['승인 대기', '초안'].includes(cur.status)) return send(res, 409, { error: `이미 발송된 회신입니다 (${cur.status}).` });
     const d = (isDate ? r.dateDraft : r.draft) || {};
-    const lang = b.lang === 'en' && d.bodyCustomer ? 'en' : 'ko';
+    const defaultLang = r.language && r.language.needsTranslation && d.bodyCustomer ? 'en' : 'ko';
+    const lang = (b.lang === 'en' || b.lang === 'ko' ? b.lang : defaultLang) === 'en' && d.bodyCustomer ? 'en' : 'ko';
     const original = lang === 'en' ? d.bodyCustomer : d.bodyKo;
     const editedReq = typeof b.body === 'string';
     if (editedReq && !b.body.trim()) return send(res, 400, { error: '본문이 비어 있습니다.' });
