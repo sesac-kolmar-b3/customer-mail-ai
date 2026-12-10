@@ -160,6 +160,50 @@ const SELF_CONTAINER = /용기[는은]?\s*(자체|저희|직접|따로|별도)[^
 // ('일부입니다'처럼 '부'로 끝나는 일반 단어를 피하려고 '부'는 사업부·구매부처럼 두 글자 이상 앞말이 있을 때만)
 const DEPT_KO = /([가-힣A-Za-z&]*[가-힣](?:팀|본부|센터|그룹|연구소|[가-힣]{2}부|[가-힣]{2}실))\s*(?=입니다|드림|올림|일동|$)/m;
 const DEPT_EN = /\b((?:[A-Z][a-z]+\s)*(?:Team|Department|Dept\.?))\b/;
+// 03_build_ai_request.js와 동일 기준: 헤더 표시명이 실제 사람 이름인지 · 아이디/부서명인지 판별
+const DEPT_NAME_RE = /(?:팀|본부|센터|그룹|연구소)(?:[\s(]|$)|[가-힣A-Za-z]{2,}(?:부|실)(?:[\s(]|$)|\b(?:Team|Department|Dept\.?)\b/i;
+const isIdLike = (s) => {
+  const t = String(s || '').trim();
+  return /^[a-z0-9._-]+$/i.test(t) && /[._\d]/.test(t);
+};
+const isRealPersonDisp = (s) => {
+  const t = String(s || '').trim();
+  return t.length >= 2 && !/@/.test(t) && !isIdLike(t) && !DEPT_NAME_RE.test(t);
+};
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const foldLatin = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const nameWords = (s) => foldLatin(s).split(/[^a-z0-9가-힣一-鿿]+/).filter(Boolean);
+function isPartialOfDisp(part, disp) {
+  const p = String(part || '').trim();
+  const d = String(disp || '').trim();
+  if (!p || !d) return false;
+  const pSq = squash(foldLatin(p));
+  const dSq = squash(foldLatin(d));
+  if (!pSq || pSq === dSq || pSq.includes(dSq)) return false;
+  const dWords = nameWords(d);
+  const pWords = nameWords(p);
+  if (dWords.length >= 2 && pWords.length >= 1 && pWords.length <= dWords.length) {
+    const allMatch = pWords.every((pw) => dWords.some((dw) => dw === pw || (pw.length === 1 && dw.startsWith(pw))));
+    if (allMatch && (pWords.length < dWords.length || pWords.some((pw) => pw.length === 1))) return true;
+  }
+  if (dWords.length === 1 && dSq.length >= 3 && pSq.length >= 2 && dSq.includes(pSq)) return true;
+  return false;
+}
+const KO_NAME_SUFFIX = '(?:입니다|드림|올림|배상|씀|님|씨|팀장|대리|과장|차장|부장|매니저|사원|주임|선임|책임|실장|대표|이사|본부장|담당자|의|은|는|이|가|께서)';
+function isNameGrounded(name, text) {
+  const n = String(name || '').trim();
+  if (n.length < 2 || isIdLike(n)) return false;
+  const t = String(text || '');
+  if (!t) return false;
+  const pat = escapeRe(n).replace(/\s+/g, '\\s+');
+  if (/[가-힣]/.test(n)) {
+    return new RegExp(`(?<![가-힣])${pat}(?=$|[^가-힣]|${KO_NAME_SUFFIX})`).test(t);
+  }
+  if (/[A-Za-zÀ-ɏḀ-ỿ]/.test(n)) {
+    return new RegExp(`(?<![A-Za-z0-9À-ɏḀ-ỿ])${pat}(?![A-Za-z0-9À-ɏḀ-ỿ])`, 'i').test(t);
+  }
+  return t.includes(n);
+}
 const DATE_WORD =/일정|날짜|납기|시점|희망일|기한|date|deadline|timeline|fecha|plazo|日期|交期/i;
 
 // ── 번역 문장 짝 정렬 ──
@@ -234,12 +278,58 @@ return $input.all().map((it) => {
     company = '(누락)';
   }
   let senderName = grounded(a.sender_name, '발신자명');
-  // 표시 이름이 메일 아이디 형태(예: jh.lee)뿐인데 AI가 그대로 이름으로 쓴 경우 → 확인 필요
-  const disp = (m.from.name || '').trim();
-  if (disp && /^[a-z0-9._-]+$/i.test(disp) && /[._\d]/.test(disp) && (!senderName || squash(senderName).startsWith(squash(disp)) || !src.includes(squash(senderName.replace(/\s*\(.*$/, ''))))) {
-    // startsWith: AI가 "mj.kim (확인 필요: mj.kim)"처럼 아이디를 앞에 붙여 답한 경우
-    // 원문에 없는 이름: AI가 아이디(mj.kim)에서 "김민지"처럼 이름을 지어낸 경우
-    senderName = `(확인 필요: ${disp})`; checks.push(`발신자명 "${disp}"는 메일 아이디 형태라 확인 필요로 표시`);
+  const disp = String((m.from && m.from.name) || '').trim();
+  const emailLocal = String((m.from && m.from.email) || '').split('@')[0].trim();
+  const nonHeaderSrcText = [m.subject, m.body, ...(m.attachments || []).map((x) => x.text || '')].join('\n');
+  const senderParen = String(senderName || '').match(/^([^()]*?)\s*\(([^()]+)\)\s*$/);
+  const senderOuter = (senderParen ? senderParen[1] : String(senderName || '')).trim();
+  const senderInner = (senderParen ? senderParen[2] : '').trim();
+
+  if (isRealPersonDisp(disp)) {
+    // 헤더에 실제 발신자 성명이 있는데 [SENDER_1] 마스킹 영향 등으로 누락/담당자명 미기재/부서명만 출력된 경우 복원 (예: F01)
+    const missingOrDept = !senderName
+      || /^\(누락/.test(senderName)
+      || /담당자명\s*미기재/.test(senderName)
+      || (DEPT_NAME_RE.test(senderOuter) && !squash(senderName).includes(squash(disp)));
+    if (missingOrDept) {
+      const prev = senderName || '(빈 값)';
+      senderName = disp;
+      checks.push(`발신자 헤더 실제 성명 "${disp}"가 있으나 AI가 "${prev}"로 응답해 "${disp}"로 복원`);
+    } else if (!squash(senderName).includes(squash(disp))) {
+      // AI가 본문의 줄임 이름만 출력해 성 등이 유실된 경우(예: "Emily Carter" → "에밀리 (Emily)" / "Emily") 전체 성명 반영 (예: F05)
+      const dispWords = nameWords(disp);
+      const outerWords = senderOuter ? senderOuter.split(/\s+/).filter(Boolean) : [];
+      const partialInner = !!(senderInner && isPartialOfDisp(senderInner, disp));
+      const partialOuter = !!(!senderInner && isPartialOfDisp(senderOuter, disp));
+      const idInner = !!(senderInner && (isIdLike(senderInner) || (!/\s/.test(senderInner) && emailLocal && senderInner.toLowerCase() === emailLocal.toLowerCase())));
+      const accentOnlyDiff = !!(senderInner && squash(foldLatin(senderInner)) === squash(foldLatin(disp)));
+      const koOnlyForForeign = !!(!senderInner && !/[가-힣]/.test(disp) && /^[가-힣\s]+$/.test(senderOuter) && !src.includes(squash(senderOuter)));
+      if (partialInner || partialOuter || idInner || accentOnlyDiff || koOnlyForForeign) {
+        const prev = senderName;
+        if (partialOuter || (koOnlyForForeign && dispWords.length >= 2 && outerWords.length < dispWords.length)
+          || ((partialInner || idInner) && (!senderOuter || (dispWords.length >= 2 && outerWords.length < dispWords.length)))) {
+          senderName = disp;
+        } else {
+          senderName = `${senderOuter} (${disp})`;
+        }
+        checks.push(`발신자명 "${prev}"를 발신자 헤더 실제 성명 "${disp}" 기준으로 "${senderName}"로 보정`);
+      }
+    }
+  } else {
+    // 표시 이름이 메일 아이디 형태(예: jh.lee)이거나 괄호 안에 아이디/이메일 접두사가 붙은 경우:
+    // 본문·제목·첨부에 실제 이름 근거가 없으면 AI가 아이디에서 지어낸 환각(예: "이 지 (jh.lee)")으로 차단 → 확인 필요 (예: F08)
+    const hasIdParen = !!(senderInner && (isIdLike(senderInner) || (!/\s/.test(senderInner) && emailLocal && senderInner.toLowerCase() === emailLocal.toLowerCase())));
+    if ((isIdLike(disp) || hasIdParen) && !/^\(확인 필요:/.test(senderName || '')) {
+      const idLabel = disp || senderInner || emailLocal;
+      const innerRealGrounded = !!(senderInner && !hasIdParen && !/미기재|확인 필요/.test(senderInner) && isNameGrounded(senderInner, nonHeaderSrcText));
+      const outerGrounded = isNameGrounded(senderOuter, nonHeaderSrcText);
+      const startsWithId = !!(senderName && idLabel && squash(senderName).startsWith(squash(idLabel)));
+      if (!senderName || /^\(누락/.test(senderName) || startsWithId || (!outerGrounded && !innerRealGrounded)) {
+        const prev = senderName || '(빈 값)';
+        senderName = `(확인 필요: ${idLabel})`;
+        checks.push(`발신자명 "${prev}"는 메일 아이디("${idLabel}") 기반 추정/미확인으로 차단 → 확인 필요`);
+      }
+    }
   }
   // 사람 이름은 없지만 부서 명의 서명이 있으면 누락이 아님 → "부서명 (담당자명 미기재)", 고객에게 묻지 않는다
   if (!senderName || /^\(누락/.test(senderName)) {
