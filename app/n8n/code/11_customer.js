@@ -30,12 +30,15 @@ const custRows = (customers || []).filter((r) => r && (r.company || r.domain));
 const histRows = (history || []).filter((r) => r && r.mailId);
 
 const mails = $('초안 생성').all();
-// 이번 실행의 메일도 이력처럼 본다 (같은 고객이 한 번에 두 통 보낸 경우)
+// 이번 실행의 메일도 이력처럼 본다 (같은 고객이 한 번에 두 통 보낸 경우). 같은 mailId가 DB 이력에도 있으면 중복 집계하지 않는다
 const batch = mails.map(({ json: m }) => ({ mailId: m.id, receivedAt: m.receivedAt || '', email: (m.from && m.from.email) || '',
   domain: orgDomain(m.from && m.from.email), company: (m.extracted && m.extracted['고객사명']) || '' }));
+const batchIds = new Set(batch.map((r) => r.mailId));
+const allHistory = [...histRows.filter((r) => !batchIds.has(r.mailId)), ...batch];
 
 return mails.map(({ json: m }) => {
   const email = (m.from && m.from.email) || '';
+  const emailLc = email.toLowerCase();
   const dom = orgDomain(email);
   const company = (m.extracted && m.extracted['고객사명']) || '';
   const co = named(company) ? normCo(company) : '';
@@ -51,9 +54,9 @@ return mails.map(({ json: m }) => {
       const code = projectCodeOf(hit);
       customer = { status: '기존 고객', ...(code ? { projectCode: code } : {}), basis: `확인된 고객 목록: ${hit.company}${hit.note ? ` (${hit.note})` : ''}` };
     } else {
-      const same = (r) => r.mailId !== m.id && String(r.receivedAt || '') < String(m.receivedAt || '')
-        && ((dom && (r.domain || orgDomain(r.email)) === dom) || (email && r.email === email) || (co && named(r.company) && normCo(r.company) === co));
-      const prev = [...histRows, ...batch].filter(same).sort((a, b) => String(a.receivedAt).localeCompare(String(b.receivedAt)));
+      const same = (r) => r.mailId !== m.id && r.receivedAt && m.receivedAt && String(r.receivedAt) < String(m.receivedAt)
+        && ((dom && String(r.domain || orgDomain(r.email)).toLowerCase() === dom) || (emailLc && String(r.email || '').toLowerCase() === emailLc) || (co && named(r.company) && normCo(r.company) === co));
+      const prev = allHistory.filter(same).sort((a, b) => String(a.receivedAt).localeCompare(String(b.receivedAt)));
       customer = prev.length
         ? { status: '재문의', basis: `이전 문의 ${prev.length}건 (처음 ${prev[0].receivedAt}, ${prev[0].mailId})` }
         : { status: '신규 고객 후보', basis: `고객 목록·문의 이력에 일치 0건 (조회 기준: ${[co && `회사명 ${company}`, dom && `도메인 ${dom}`].filter(Boolean).join(', ')})` };

@@ -322,11 +322,15 @@ const decodeWords = (s) => String(s).replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=\s
 });
 const headerValue = (headers, key) => {
   const line = (headers || {})[key.toLowerCase()];
-  return line ? decodeWords(String(line).replace(/^[^:]+:\s*/, '').replace(/\r?\n\s+/g, ' ')).trim() : '';
+  if (!line) return '';
+  const prefix = new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\s*`, 'i');
+  return decodeWords(String(line).replace(prefix, '').replace(/\r?\n\s+/g, ' ')).trim();
 };
 // Date 헤더("Fri, 14 Nov 2026 10:08:00 +0800") → 데이터셋과 같은 "2026-11-14 (금) 10:08 (UTC+08:00)"
 function dateRawFrom(dateLine, fallback) {
-  const d = new Date(dateLine || fallback || Date.now());
+  let d = dateLine ? new Date(dateLine) : new Date(NaN);
+  if (Number.isNaN(d.getTime()) && fallback) d = new Date(fallback);
+  if (Number.isNaN(d.getTime())) d = new Date();
   const off = String(dateLine || '').match(/([+-])(\d{2})(\d{2})\s*(\(.*\))?$/);
   const mins = off ? (off[1] === '-' ? -1 : 1) * (+off[2] * 60 + +off[3]) : 540;
   const t = new Date(d.getTime() + mins * 60000);
