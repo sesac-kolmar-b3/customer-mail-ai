@@ -164,6 +164,9 @@ assert.deepStrictEqual([ok.delivered, ok.deliveredAt, ok.notSentReason], [true, 
       assert.deepStrictEqual(hooks[0], { noise: true }, 'n8n 웹훅 호출은 그대로');
       assert.strictEqual((await call('POST', '/api/star', { staff: 'S01', id: 'M1', on: true })).status, 200);
       assert.deepStrictEqual(saved().stars, { S01: ['M1'] });
+      const csrf = await fetch(`http://127.0.0.1:${port}/api/run`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"reset":true,"x":"="}' });
+      assert.strictEqual(csrf.status, 415, '폼(text/plain)으로 온 reset은 거부(CSRF)');
+      assert.deepStrictEqual([saved().results.length, fs.existsSync(attFile), hooks.length], [1, true, 2], '거부된 reset은 아무것도 지우거나 실행하지 않는다');
       assert.strictEqual((await call('POST', '/api/run', { reset: true })).status, 200);
       const st = saved();
       assert.deepStrictEqual([st.results, st.pending, st.composed, st.stars], [[], {}, [], undefined], 'reset: IMAP 결과·처리 중 기록·직접 쓴 메일·별표를 모두 비운다');

@@ -223,6 +223,9 @@ const routes = {
   },
   'POST /api/run': async (req, res) => {
     const body = await readBody(req);
+    // 되돌릴 수 없는 초기화는 Content-Type: application/json 요청만 받는다 — 다른 사이트의 폼(text/plain)이
+    // 브라우저에 남은 Basic 인증으로 메일함을 지우는 CSRF를 막는다 (application/json 교차 요청은 CORS 사전 확인에서 막힘)
+    if (body.reset === true && !/^application\/json\b/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'reset은 Content-Type: application/json 요청만 받습니다.' });
     // n8n 실행이 도중에 실패하면 완료 통보가 오지 않으므로, 5분이 지나면 다시 실행할 수 있게 한다
     if (state.run.status === 'running' && Date.now() - new Date(state.run.startedAt).getTime() < 5 * 60000) {
       return send(res, 409, { error: '이미 실행 중입니다.' });
