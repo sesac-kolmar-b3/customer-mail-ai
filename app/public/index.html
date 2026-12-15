@@ -211,7 +211,11 @@ function renderHeader() {
   else { e.className = 'chip engine mock'; e.textContent = 'AI 엔진: 규칙 기반 대체 분석 (API 키 없음)'; }
   const first = analyzed()[0];
   if (EMBED && first) { e.textContent = `분석 엔진: ${first.analysisMeta.engine} · ${first.analysisMeta.model}`; }
-  if (S.n8nUrl) $('#n8nLink').href = `${S.n8nUrl}/workflow/KolmaInquiryAI01`;
+  // n8n 주소가 localhost면 같은 PC에서 연 화면에서만 링크를 보인다(배포 사이트에서는 열리지 않음)
+  const localPage = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const n8nOpen = !!S.n8nUrl && (localPage || !/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(S.n8nUrl));
+  $('#n8nLink').style.display = n8nOpen ? '' : 'none';
+  if (n8nOpen) $('#n8nLink').href = `${S.n8nUrl}/workflow/KolmaInquiryAI01`;
   $('#runBtn').disabled = ['requested', 'running'].includes(S.run.status);
   $('#xlsxBtn').style.display = analyzed().length ? '' : 'none';
   document.querySelectorAll('.live-only').forEach((el) => { if (EMBED) el.style.display = 'none'; });
