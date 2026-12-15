@@ -331,6 +331,8 @@ return $input.all().map((it) => {
       }
     }
   }
+  // 이메일 주소는 사람 이름이 아니다 → 비운 것으로 보고 아래 부서 서명 규칙으로 넘긴다 (예: F09 헤더 이름 없음 → AI가 주소를 그대로 씀)
+  if (senderName && /[^\s@]+@[^\s@]+\.[^\s@]+/.test(senderName)) { checks.push(`발신자명 "${senderName}"는 이메일 주소라 이름이 아님 → 비움`); senderName = ''; }
   // 사람 이름은 없지만 부서 명의 서명이 있으면 누락이 아님 → "부서명 (담당자명 미기재)", 고객에게 묻지 않는다
   if (!senderName || /^\(누락/.test(senderName)) {
     const d = (m.body || '').match(DEPT_KO) || (m.body || '').match(DEPT_EN);
@@ -365,10 +367,12 @@ return $input.all().map((it) => {
   const amb = srcText.match(/([가-힣A-Za-z]+?)(?:으로|로)\s*갈지\s*([가-힣A-Za-z]+?)(?:으로|로)\s*갈지/);
   if (amb && !/^\(/.test(category || '')) { checks.push(`고객이 품목을 "${amb[1]} / ${amb[2]}" 중 정하지 않아 제품 분류 → 모호`); category = `(모호: ${amb[1]} / ${amb[2]})`; }
   let inquiryType = a.inquiry_type;
-  // 의뢰 구분 칸이 비어 있어도 "용기는 자체 수급"처럼 근거가 있으면 제형 개발, 근거가 없으면 (누락)
+  // 의뢰서의 '의뢰 구분' 칸이 비어 있으면 제품 분류 칸과 같은 규칙으로 다른 칸에서 추측하지 않고 (누락) → 고객에게 확인 (예: F19)
+  // 의뢰서가 아닌 메일은 "용기는 자체 수급"처럼 근거가 있으면 제형 개발
   const selfContainer = SELF_CONTAINER.test(srcText);
-  if (noBody && blank('의뢰\\s*구분') && !selfContainer && inquiryType && !/^\(/.test(inquiryType)) { checks.push(`의뢰서 '의뢰 구분' 칸이 비어 있고 다른 근거도 없어 문의유형 "${inquiryType}" → (누락)`); inquiryType = '(누락)'; }
-  if ((!inquiryType || /^\(/.test(inquiryType)) && selfContainer) { checks.push('"용기 자체 수급" 언급 → 문의유형 제형 개발'); inquiryType = '제형 개발'; }
+  const inquiryBlank = noBody && blank('의뢰\\s*구분');
+  if (inquiryBlank && inquiryType && !/^\(/.test(inquiryType)) { checks.push(`의뢰서 '의뢰 구분' 칸이 비어 있어 문의유형 "${inquiryType}" → (누락)`); inquiryType = '(누락)'; }
+  if ((!inquiryType || /^\(/.test(inquiryType)) && selfContainer && !inquiryBlank) { checks.push('"용기 자체 수급" 언급 → 문의유형 제형 개발'); inquiryType = '제형 개발'; }
   // 고객이 품목·내용물을 아직 정하지 않았다고 밝혔는지 (용기 소싱 선검토 판정에 사용)
   const productUndecided = (srcText.split(/[\n.。,;]/)).some((l) => PRODUCT_WORD.test(l) && UNDECIDED.test(l) && !/일정|날짜|납기|date|fecha/i.test(l));
   if (noBody && blank('제품\\s*분류') && category && !/^\(/.test(category)) { checks.push(`의뢰서 '제품 분류' 칸이 비어 있어 제품 분류 "${category}" → (누락)`); category = '(누락)'; }
