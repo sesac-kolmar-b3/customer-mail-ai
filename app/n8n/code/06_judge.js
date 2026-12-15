@@ -375,6 +375,8 @@ return $input.all().map((it) => {
   if ((!inquiryType || /^\(/.test(inquiryType)) && selfContainer && !inquiryBlank) { checks.push('"용기 자체 수급" 언급 → 문의유형 제형 개발'); inquiryType = '제형 개발'; }
   // 고객이 품목·내용물을 아직 정하지 않았다고 밝혔는지 (용기 소싱 선검토 판정에 사용)
   const productUndecided = (srcText.split(/[\n.。,;]/)).some((l) => PRODUCT_WORD.test(l) && UNDECIDED.test(l) && !/일정|날짜|납기|date|fecha/i.test(l));
+  // 소분류만 누락("스킨케어 / (누락: 내용물 미정)")이면 품목을 모르는 것이므로 분류 전체를 누락으로 보고 아래 규칙을 탄다 (예: F07)
+  if (/^[^/(]+\/\s*\(누락/.test(category || '')) { checks.push(`제품 분류 "${category}"는 소분류가 누락이라 누락으로 처리`); category = category.replace(/^[^/]+\/\s*/, ''); }
   if (noBody && blank('제품\\s*분류') && category && !/^\(/.test(category)) { checks.push(`의뢰서 '제품 분류' 칸이 비어 있어 제품 분류 "${category}" → (누락)`); category = '(누락)'; }
   if ((!category || /^\(누락(?::\s*.*미정)?\)$/.test(category)) && productUndecided) category = '(누락: 내용물 미정)';
   // AI가 '(누락: 내용물 미정)'이라 답해도 메일에 미정이라고 밝힌 문장이 없으면 그냥 누락 → 초안에서 고객에게 제품 품목을 묻는다 (예: F07)
@@ -454,7 +456,11 @@ return $input.all().map((it) => {
 
   if (due.type === '명시' && due.normalized) extracted['요구일자'] = due.normalized;
   else if (due.type === '상대') extracted['요구일자'] = `"${due.original}" (상대 표현${due.normalized ? `, 추정 ${due.normalized}` : ''})`;
+  // 회신 기한은 희망 일정(우선순위 계산)에서는 빼지만, 추출값에는 회신 요청으로 남긴다 (예: F10 "다음 주 중")
+  else if (replyBy) extracted['요구일자'] = `"${replyBy}" (회신 요청${HAS_DAY.test(replyBy) ? '' : ', 상대 표현'})`;
   else extracted['요구일자'] = due.original ? `(날짜 없음: "${due.original}")` : '';
+  // 고객이 일정을 추후 알려주겠다고 했으면 기타 정보에도 남긴다 (예: F12)
+  if (deferred && !/추후/.test(extracted['기타 정보'] || '')) extracted['기타 정보'] = [extracted['기타 정보'], '요구일자 추후 전달 예정'].filter(Boolean).join(', ');
 
   // 필수값 검사
   // 용기 소싱 요청이면서 고객이 내용물 미정을 명시한 경우(구체 후보 모호가 아닌 '(누락: 내용물 미정)'):
