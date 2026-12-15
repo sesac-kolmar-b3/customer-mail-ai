@@ -671,7 +671,10 @@ async function load() {
 
 // ── 렌더링 ──
 function renderTop() {
-  if (S.n8nUrl) $('#n8nLink').href = `${S.n8nUrl}/workflow/KolmaInquiryAI01`;
+  // n8n 주소가 localhost면 같은 PC에서 연 화면에서만 링크를 보인다(배포 사이트에서는 열리지 않음)
+  const n8nOpen = !!S.n8nUrl && (LOCAL || !/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(S.n8nUrl));
+  $('#n8nLink').style.display = n8nOpen ? '' : 'none';
+  if (n8nOpen) $('#n8nLink').href = `${S.n8nUrl}/workflow/KolmaInquiryAI01`;
   const m = me();
   $('#meAv').textContent = m.name[0]; $('#meAv').style.background = m.color;
   $('#meWho').innerHTML = `${esc(m.name)}<br><span>${esc(m.role)}</span>`;
