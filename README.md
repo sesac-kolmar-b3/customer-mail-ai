@@ -68,7 +68,7 @@ AI와 작업한다면 **[AI 작업 시작 프롬프트](docs/ai-start-prompt.md)
 
 ## 폴더
 
-- `app/`: **실제 시제품**(n8n 워크플로우·보조 서버·메일함 화면). main에 병합하면 1분 안에 https://kolmar.dmssh.store 에 자동 반영됩니다. 실행·UI 작업 방법은 [app/README](app/README.md)
+- `app/`: **실제 시제품**(n8n 워크플로우·보조 서버·메일함 화면). 웹 데모 서버는 **2026-12-23에 운영을 종료**해 지금은 접속할 수 없고, main에 병합해도 자동 배포되지 않습니다. 실행·UI 작업 방법은 [app/README](app/README.md)
 - `prompts/`: 분류·추출·요약 프롬프트
 - `workflows/`: 자격증명을 제외한 워크플로우·실행 설명
 - `mockup/`: HTML·JavaScript 목업과 샘플 데이터
